@@ -194,6 +194,10 @@ input[type=range]::-webkit-slider-runnable-track{background:#555c60;height:3px}
     <div class="actions" id="photoActions">
       <input class="vh" id="file" type="file" accept="image/*" multiple>
       <label class="btn primary" for="file">+ Add photos</label>
+      <select id="destination" class="btn" aria-label="Save destination" hidden>
+        <option value="photos">Apple Photos</option>
+        <option value="download">Downloads</option>
+      </select>
       <button class="btn primary" id="save" type="button" hidden>Save photo</button>
       <button class="btn" id="saveAll" type="button" hidden>Save all</button>
     </div>
@@ -1248,6 +1252,9 @@ function updateChrome() {
   $('remove').disabled = busy;
   $('strip').hidden = photos.length < 2;
   $('save').hidden = ex;
+  $('destination').hidden = ex || !macPhotos;
+  $('destination').disabled = busy;
+  $('save').textContent = macPhotos && $('destination').value === 'photos' ? 'Save to Photos' : 'Save photo';
   $('save').disabled = busy || ex;
   $('file').disabled = busy;
   $('file').nextElementSibling.classList.toggle('primary', ex);
@@ -1327,6 +1334,19 @@ function getDownloads() {
   if (!dlPromise) return Promise.resolve(null);
   return Promise.race([dlPromise, wait(4000).then(function () { return null; })]);
 }
+var nativeSave = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.blueHourSave;
+var macShare = !hosted && !IOS && /Mac/.test(navigator.platform) && canShare(null);
+var macPhotos = !!nativeSave || macShare;
+$('destination').onchange = updateChrome;
+async function saveOnMac(item, destination) {
+  var data = await new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function() { resolve(reader.result.split(',')[1]); };
+    reader.onerror = reject;
+    reader.readAsDataURL(item.blob);
+  });
+  return nativeSave.postMessage({name:item.name, data:data, destination:destination});
+}
 function asFiles(items) {
   return items.map(function (it) { return new File([it.blob], it.name, { type: 'image/jpeg' }); });
 }
@@ -1362,6 +1382,9 @@ async function saveSet(list) {
     var dl = hosted ? await getDownloads() : null;
     // In Safari on claude.ai a download lands in Files, not Photos, so the photo is shown to press and hold instead.
     var mode = hosted ? (dl && !IOS_SAFARI ? 'dl' : 'sheet') : (COARSE && canShare(null) ? 'share' : 'anchor');
+    var destination = $('destination').value;
+    if (nativeSave) mode = 'mac';
+    else if (macShare && destination === 'photos') mode = 'macSheet';
     for (var i = 0; i < total && !stopped; i++) {
       var label = 'Rendering' + (total > 1 ? ' ' + (i + 1) + ' of ' + total : '');
       var item = await renderFull(list[i], function (f) {
@@ -1369,7 +1392,16 @@ async function saveSet(list) {
         progress((i + f) / total);
       });
       last = item; if (!item.full) shrunk++;
-      if (mode === 'dl') {
+      if (mode === 'mac') {
+        say('Saving ' + item.name + '…');
+        try {
+          await saveOnMac(item, destination);
+          sent++;
+        } catch (err) {
+          say(sent + ' of ' + total + ' saved. ' + err.message);
+          progress(null); setBusy(false); return;
+        }
+      } else if (mode === 'dl') {
         say('Saving ' + item.name + '…');
         var r = await saveHosted(dl, item);
         if (r === 'saved') sent++;
@@ -1388,7 +1420,8 @@ async function saveSet(list) {
     if (held.length) openSheet(held, shrunk, dl);
     else if (stopped) say(mode === 'share' ? 'Save cancelled.' : 'Stopped. ' + sent + ' of ' + total + ' saved.');
     else {
-      var where = mode === 'anchor' ? ' to your downloads' : '';
+      var where = mode === 'mac' && destination === 'photos' ? ' to the Blue Hour album in Photos'
+        : mode === 'anchor' || mode === 'mac' ? ' to your downloads' : '';
       var shared = mode === 'share';
       var msg = total === 1
         ? (shared ? 'Sent to the share sheet' : 'Saved' + where) + ' at ' + last.w + ' × ' + last.h + ' (' + megabytes(last.blob.size) + ').'
@@ -1423,6 +1456,10 @@ function openSheet(items, shrunk, dl) {
     sheetAct = 'share';
     btn.textContent = 'Save to Photos';
     hint.textContent = 'Tap Save to Photos, then choose ' + (many ? 'Save ' + items.length + ' Images' : 'Save Image') + '.';
+    if (macShare) {
+      btn.textContent = 'Open Share menu';
+      hint.textContent = 'Choose Add to Photos in the Share menu. If unavailable, use Downloads and import the JPEG in Photos.';
+    }
   } else if (hosted && dl) {
     sheetAct = 'files'; sheetDl = dl;
     btn.textContent = many ? 'Save all to Files' : 'Save to Files';
@@ -1451,6 +1488,9 @@ $('sheetShare').addEventListener('click', async function () {
       closeSheet();
       say((n > 1 ? n + ' photos' : 'Photo') + ' sent to the share sheet.');
     } catch (e) {}                      // cancelled: the sheet stays so they can try again
+  } else if (sheetAct === 'download') {
+    items.forEach(download);
+    closeSheet();
   } else if (sheetAct === 'files') {
     btn.disabled = true;
     var ok = 0, dl = sheetDl;

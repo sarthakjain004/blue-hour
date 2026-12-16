@@ -23,3 +23,9 @@ The five photos in `examples/` are CC0 (public domain dedication), originally pu
 - `street.jpg`: [Brewer Street, London, United Kingdom (Unsplash)](https://commons.wikimedia.org/wiki/File:Brewer_Street,_London,_United_Kingdom_(Unsplash).jpg) by Imani Clovis, CC0
 - `brunch.jpg`: [Brunching with Friends (Unsplash)](https://commons.wikimedia.org/wiki/File:Brunching_with_Friends_(Unsplash).jpg) by Ali Inay, CC0
 - `lake.jpg`: [Kayak on a mountain lake (Unsplash)](https://commons.wikimedia.org/wiki/File:Kayak_on_a_mountain_lake_(Unsplash).jpg) by Nitish Meena, CC0
+
+## Apple Photos on Mac
+
+Run `mac/build.command` on macOS with the Xcode command line tools installed. This builds a local copy of the editor in ~/Applications/Blue Hour.app. The app offers Apple Photos or Downloads for single and batch JPEG exports. Apple Photos keeps a JPEG in ~/Pictures/Blue Hour Exports and imports it into the Blue Hour album in Photos. Allow Blue Hour to control Photos on the first import. Each save creates a separate copy.
+
+On the website, Mac browsers with file sharing can open the system Share menu. Select Add to Photos if offered. Other browsers use Downloads. Video exports are LUT files.
