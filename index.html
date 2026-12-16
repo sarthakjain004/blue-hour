@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blue Hour · Photos &amp; Video LUTs</title>
-<meta name="claude:search" content="A photo and video editor with MP4 export, audio playback, split comparisons and adjustable intensity with downloadable Rec.709, HLG, Apple Log and Apple Log 2 LUTs. Photo editing offers fifteen looks, including Cypress, Last Light and OG (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. It opens with five example photos to try the looks on, and can load your own .cube LUT files, which stay on your device. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
+<meta name="claude:search" content="A photo and video editor with MP4 export, audio playback, split comparisons and adjustable intensity with downloadable Rec.709, HLG, Apple Log and Apple Log 2 LUTs. Photo editing offers 100 Matched looks and fifteen originals, including Cypress, Last Light and OG (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. It opens with five example photos to try the looks on, and can load your own .cube LUT files, which stay on your device. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Blue hour">
@@ -247,6 +247,17 @@ input[type=range]::-webkit-slider-runnable-track{background:#555c60;height:3px}
 }
 @media(max-width:560px){#dimensions{display:none}#sound{margin-left:auto}}
 @media(max-width:365px){#volume{display:none}}
+.collection,.matched{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.collections{display:flex;padding:3px;background:var(--ink);border-radius:10px;gap:4px}
+.collections button,.pages button,.matched input{font:inherit;border:0;border-radius:7px;padding:9px;color:var(--fog);background:transparent;cursor:pointer}
+.collections button{flex:1;font-size:14px}
+.collections button[aria-pressed=true],.pages button{background:#30383f;color:var(--paper)}
+.pages button{padding:5px 16px;font-size:18px}
+.pages button:disabled{opacity:.35;cursor:default}
+.matched input{min-width:0;width:100%;background:var(--ink);border:1px solid var(--line);color:var(--paper);cursor:text;font-size:16px}
+.matched input::placeholder{font-size:14px;color:var(--fog)}
+.pages,.loadNote{color:var(--fog);font-size:13px;font-variant-numeric:tabular-nums}
+.loadNote:empty{display:none}
 </style>
 </head>
 <body>
@@ -404,7 +415,9 @@ input[type=range]::-webkit-slider-runnable-track{background:#555c60;height:3px}
 
 <script src="video-renderer.js?v=3"></script>
 <script src="video-export.js?v=3"></script>
-<script src="video.js?v=3"></script>
+<script src="matched/catalog.js?v=4"></script>
+<script src="matched.js?v=4"></script>
+<script src="video.js?v=4"></script>
 
 <script>
 (function () {
@@ -1064,7 +1077,7 @@ function loadPhotoTables() {
       const script = document.createElement('script');
       script.onload = () => {
         LOOKS.splice(1, 0, studioLook('Cypress', 'cypress'), studioLook('Last Light', 'last-light'));
-        look = LOOKS.find(item => item.id === savedLook) || look;
+        if (!lookRequest) look = LOOKS.find(item => item.id === savedLook) || look;
         resolve();
       };
       script.onerror = resolve;
@@ -1082,15 +1095,47 @@ function expandLooks(expanded) {
 }
 $('more').onclick = function () { expandLooks(!$('looks').classList.contains('expanded')); };
 
+let lookRequest = 0, pendingLook = false;
+const photoPicker = matchedPicker($('looks'), loadMatchedPhoto, () => {
+  const src = isExample ? exampleThumb : photos[cur]?.thumbSrc;
+  return src && {space:'photo',pixels:src.data};
+}, (pixels,cube) => gradeCube(pixels,128,0,buildCubeParams(S,1400,{cube}),SEED), $('more'), renderLooks);
+
+async function loadMatchedPhoto(entry) {
+  if (busy) return;
+  const ticket = ++lookRequest;
+  pendingLook = true;
+  updateChrome();
+  say('Loading '+entry.name+'…');
+  try {
+    const data = await matchedTable('photo',entry);
+    if (ticket !== lookRequest) return;
+    chooseLook({id:'matched-'+entry.num, name:entry.num+' '+entry.name, entry,
+      tag:entry.num+'-'+slug(entry.name), cube:{size:33,min:[0,0,0],max:[1,1,1],data}});
+    say('');
+  } catch (error) {
+    if (ticket === lookRequest) {
+      pendingLook = false;
+      updateChrome();
+      say('Could not load '+entry.name+'. Select it again to retry.');
+    }
+  }
+}
 function chooseLook(L) {
+  ++lookRequest;
+  if (pendingLook) { pendingLook = false; updateChrome(); }
+  if (!L.entry) photoPicker.open(false);
   look = L;
   previewOriginal(false);
   try { localStorage.setItem(LOOK_KEY, L.id); } catch (e) {}
-  markLook(); schedule(); renderThumbs();
+  // Keep the full-size preview in step with the thumbnails after async loads.
+  cancelAnimationFrame(raf);
+  markLook(); render(); renderThumbs();
 }
 function markLook() {
   $('current').textContent = look.name;
-  if (!LOOKS.slice(0,3).includes(look) && !$('looks').classList.contains('expanded')) expandLooks(true);
+  photoPicker.mark(look.entry);
+  if (!look.entry && !LOOKS.slice(0,3).includes(look) && !$('looks').classList.contains('expanded')) expandLooks(true);
   lookTiles.forEach(function (t) { t.button.setAttribute('aria-pressed', String(t.look === look)); });
   $('lutRemove').hidden = !userLooks.includes(look);
   $('tintLabel').textContent = look.cube ? 'Strength' : 'Tint';
@@ -1138,7 +1183,7 @@ function loadUserLuts() {
     list.forEach(function (rec) {
       try { var L = addUserLut(rec); if (rec.id === savedLook) restore = L; } catch (e) {}
     });
-    if (restore) chooseLook(restore); else renderLooks();
+    if (restore && !lookRequest) chooseLook(restore); else renderLooks();
   });
 }
 var LUT_ERRORS = {
@@ -1191,6 +1236,8 @@ function renderLooks() {
   var src = isExample ? exampleThumb : photos[cur] && photos[cur].thumbSrc;
   if (!src) return;
   var tone = curTone();
+  photoPicker.render();
+  if ($('looks').hidden) return;
   var visible = $('looks').classList.contains('expanded') ? lookTiles : lookTiles.slice(0,3);
   visible.forEach(function (t) {
     var out = new ImageData(new Uint8ClampedArray(src.data), 128, 128);
@@ -1380,11 +1427,11 @@ function updateChrome() {
   $('destination').hidden = ex || !macPhotos;
   $('destination').disabled = busy;
   $('save').textContent = macPhotos && $('destination').value === 'photos' ? 'Save to Photos' : 'Save photo';
-  $('save').disabled = busy || ex;
+  $('save').disabled = busy || pendingLook || ex;
   $('file').disabled = busy;
   $('file').nextElementSibling.classList.toggle('primary', ex);
   $('saveAll').hidden = own < 2;
-  $('saveAll').disabled = busy;
+  $('saveAll').disabled = busy || pendingLook;
   $('saveAll').textContent = 'Save all ' + own;
 }
 function setBusy(b) { busy = b; updateChrome(); }
@@ -1682,6 +1729,11 @@ function enterPhotos() {
       LOOKS.forEach(addLookTile);
       markLook();
       if (curSrc) { schedule(); renderThumbs(); }
+      const restored = matchedLooks.find(entry => savedLook === 'matched-'+entry.num);
+      if (restored && !lookRequest) {
+        photoPicker.open(true,restored);
+        loadMatchedPhoto(restored);
+      }
       loadUserLuts();
     });
     updateChrome();

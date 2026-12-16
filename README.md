@@ -1,6 +1,12 @@
 # Blue hour
 
-A one-page photo filter with fifteen looks: OG (original Blue hour), Cypress, Last Light, Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. All looks are original; none are copies of commercial presets or LUTs.
+The photo and video editor includes 100 Matched looks. The photo editor also offers fifteen original looks: OG (original Blue hour), Cypress, Last Light, Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten.
+
+## Matched collection
+
+Select **Matched · 100** in Photos or Video. Search by name, look number (08–107), or source pair (a–cv). Each look estimates the global color transform from one matched pair. Unseen colors, local edits and texture may differ. For finished photos, try 30–60% strength. For the unmodified photo LUT, set Strength and Color to 100%, and set Exposure, Fade and Grain to zero.
+
+The editor loads six thumbnails per page from a compact preview strip and fetches full 33-point tables on selection. The Mac build includes the entire collection offline. The [full pack](https://github.com/sarthakjain004/blue-hour/releases/tag/v1.3.0) contains the 500 cubes, including 65-point Apple Log and Apple Log 2 variants, a guide and fit measurements. To rebuild the editor tables from the unpacked release, install NumPy and run `python3 tools/pack_matched.py /path/to/unpacked-pack`.
 
 ## Video
 
@@ -14,7 +20,7 @@ The exporter loads the bundled [Mediabunny 1.66.8](https://www.npmjs.com/package
 
 ## Your own LUTs
 
-Tap **Add LUT** to load a 3D `.cube` LUT, for example one you bought. The file is read on your device and kept in the browser's storage there; it is never uploaded. LUTs made for standard (Rec.709) footage suit photos. Apple Log conversion LUTs expect Log video, so they look too contrasty on photos. With a LUT selected, the Tint slider becomes Strength.
+Tap **+ Import LUT** to load a 3D `.cube` LUT, for example one you bought. The file is read on your device and kept in the browser's storage there; it is never uploaded. LUTs made for standard (Rec.709) footage suit photos. Apple Log conversion LUTs expect Log video, so they look too contrasty on photos. With a LUT selected, the Tint slider becomes Strength.
 
 Open it on a phone, add photos from your library, adjust the look, and save them back to Photos at full resolution. Everything runs in the browser; photos are never uploaded.
 

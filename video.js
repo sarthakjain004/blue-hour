@@ -6,6 +6,8 @@ function setupVideo(grade, params, fit, squareThumb, enterPhotos) {
   const timeline = $('timeline');
   const note = $('videoStatus');
   const names = ['Clean Base','Daybreak','Night Ferry','Porcelain','Cypress','Last Light','Indigo','Silver Gelatin','OG'];
+  const firstMatched = names.length;
+  names.push(...matchedLooks.map(entry => entry.num+' '+entry.name));
   const order = [8,4,5,1,2,3,6,7,0];
   const tables = new Map(), tiles = new Map();
   let renderer, active = false, selected = 8, view = 'after', file, localURL;
@@ -26,6 +28,14 @@ function setupVideo(grade, params, fit, squareThumb, enterPhotos) {
   }
   function load(id, space) {
     const key = space+'-'+id;
+    if (id >= firstMatched && !tables.has(key)) {
+      // Bound the decoded table cache when browsing many looks or inputs.
+      if (tables.size >= 20) tables.delete(tables.keys().next().value);
+      const pending = matchedTable(space,matchedLooks[id-firstMatched])
+        .then(data => makeTable(data))
+        .catch(error => { tables.delete(key); throw error; });
+      tables.set(key,pending);
+    }
     if (!tables.has(key) && key==='709-8') tables.set(key,Promise.resolve(defaultTable()));
     if (!tables.has(key)) {
       const pending = asset('video-luts/'+key+'.bin').then(r=>r.arrayBuffer()).then(buffer=>{
@@ -153,7 +163,7 @@ function setupVideo(grade, params, fit, squareThumb, enterPhotos) {
         if(buffer.byteLength!==9*stride) throw Error('Missing preview table');
         const values=new Uint8Array(buffer), data=new Float32Array(values.length);
         for(let i=0;i<values.length;i++) data[i]=values[i]/255;
-        return names.map((_,id)=>makeTable(data.subarray(id*stride,(id+1)*stride),9));
+        return names.slice(0,firstMatched).map((_,id)=>makeTable(data.subarray(id*stride,(id+1)*stride),9));
       }).catch(error=>{smallTables.delete(space);throw error;});
       smallTables.set(space,pending);
     }
@@ -165,6 +175,7 @@ function setupVideo(grade, params, fit, squareThumb, enterPhotos) {
     const revision=++thumbRevision;
     thumbRequest=setTimeout(async()=>{
       const space=input();
+      if ($('videoLooks').hidden) { videoPicker.render(); return; }
       const previews=await thumbnailTables(space).catch(()=>null);
       if (revision!==thumbRevision || !active || video.readyState<2 || broken || exporter.busy) return;
       const source=squareThumb(video,video.videoWidth,video.videoHeight).data;
@@ -187,7 +198,15 @@ function setupVideo(grade, params, fit, squareThumb, enterPhotos) {
   function filename() {
     return names[selected]+' - '+format.selectedOptions[0].textContent+' - '+$('mix').value+'pct';
   }
-  const exporter = createMovieExport(grade);
+  const videoPicker = matchedPicker($('videoLooks'), entry => {
+    selected = firstMatched+matchedLooks.indexOf(entry);
+    if (view==='before') compare('after');
+    prepare();
+  }, () => {
+    if (!active || video.readyState<2 || firstFramePending || exporter.busy) return;
+    return {space:input(),pixels:squareThumb(video,video.videoWidth,video.videoHeight).data.data};
+  }, (pixels,cube) => grade(pixels,128,0,params(settings,800,{cube}),42),
+  null, () => scheduleThumbnails(0));
   function controls() {
     if(exporter.busy) return;
     $('download').disabled=!exportTable;
@@ -208,6 +227,7 @@ function setupVideo(grade, params, fit, squareThumb, enterPhotos) {
       tile.button.hidden=id===0 && space==='709';
       tile.button.setAttribute('aria-pressed',String(id===selected));
     });
+    videoPicker.mark(matchedLooks[selected-firstMatched]);
     $('clipLook').textContent=names[selected];
     $('videoHint').textContent=space==='709'?'For standard SDR video and clips already converted to Rec.709.':'Use on unconverted footage. Output is Rec.709 SDR. Browser color management can affect the result.';
     if(!file && space!=='709') $('videoHint').textContent+=' The sample uses Rec.709. Input applies to the LUT download.';
@@ -246,6 +266,7 @@ function setupVideo(grade, params, fit, squareThumb, enterPhotos) {
     button.onpointerdown=()=>{ load(id,format.value).catch(()=>{}); };
     button.onclick=()=>{selected=id; if(view==='before') compare('after'); prepare();};
   });
+  const exporter = createMovieExport(grade);
   function switchMode(isVideo) {
     if (exporter.busy) return;
     active=isVideo;
