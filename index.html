@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blue hour filter</title>
-<meta name="claude:search" content="A photo filter tool that gives pictures a dark, cool, desaturated blue hour look. Add one or many photos, adjust exposure, cool tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
+<meta name="claude:search" content="A photo filter tool with five looks: Blue hour (dark, cool, desaturated), Old money, Riviera, Espresso and Noir. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Blue hour">
@@ -50,6 +50,9 @@ h1 { font: italic 400 34px/1 var(--font-display); margin: 0 0 6px; letter-spacin
 .badge, .chip { position: absolute; font: 500 11px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
 .badge { top: 10px; left: 10px; padding: 6px 8px; color: var(--paper); background: rgba(7, 10, 14, 0.72); border: 1px solid var(--line); border-radius: 3px; }
 .chip { bottom: 10px; right: 10px; padding: 9px 11px; color: var(--paper); background: rgba(7, 10, 14, 0.78); border: 1px solid #33424f; border-radius: 3px; cursor: pointer; }
+.chip.rm { top: 10px; bottom: auto; }
+.chip[hidden] { display: none; }
+.chip[disabled] { opacity: 0.45; cursor: default; }
 .chip[aria-pressed="true"] { background: var(--steel); color: var(--ink); border-color: var(--steel); }
 
 .strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
@@ -59,6 +62,12 @@ h1 { font: italic 400 34px/1 var(--font-display); margin: 0 0 6px; letter-spacin
 .thumb[aria-current="true"] { border-color: var(--steel); box-shadow: 0 0 0 1px var(--steel); }
 
 .panel { background: var(--slate); border: 1px solid var(--line); border-radius: 6px; padding: 18px 16px 16px; display: grid; gap: 16px; }
+.panel > * { min-width: 0; }
+.looks { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
+.look { flex: none; display: grid; gap: 6px; width: 76px; padding: 0; background: none; border: 0; color: var(--fog); font: 500 12px/1.2 var(--font-body); text-align: center; cursor: pointer; scroll-snap-align: start; }
+.look canvas { display: block; width: 76px; height: 76px; border: 1px solid var(--line); border-radius: 4px; }
+.look[aria-pressed="true"] { color: var(--paper); }
+.look[aria-pressed="true"] canvas { border-color: var(--steel); box-shadow: 0 0 0 1px var(--steel); }
 .ctl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: baseline; }
 .ctl label { font-weight: 500; }
 .ctl output { font: 400 12px/1 var(--font-mono); color: var(--fog); font-variant-numeric: tabular-nums; }
@@ -101,7 +110,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
   <header class="top">
     <div>
       <h1>Blue hour</h1>
-      <p>Dark, cool and quiet. Add photos, set the look once, and save them all at full resolution.</p>
+      <p>Five looks, from blue dusk to old money. Add photos, pick a look, and save them all at full resolution.</p>
     </div>
     <div>
       <input class="vh" id="file" type="file" accept="image/*" multiple>
@@ -114,18 +123,20 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
       <div class="frame" id="frame">
         <canvas id="view" width="1200" height="900"></canvas>
         <span class="badge" id="badge">Example scene</span>
+        <button class="chip rm" id="remove" type="button" hidden>Remove</button>
         <button class="chip" id="cmp" type="button" aria-pressed="false">Show original</button>
       </div>
       <div class="strip" id="strip" hidden aria-label="Your photos"></div>
     </section>
 
     <section class="panel" aria-label="Look">
+      <div class="looks" id="looks" role="group" aria-label="Choose a look"></div>
       <div class="ctl">
         <label for="exposure">Exposure</label><output id="exposureOut" for="exposure"></output>
         <input id="exposure" type="range" min="-1.5" max="1.5" step="0.05">
       </div>
       <div class="ctl">
-        <label for="tint">Cool tint</label><output id="tintOut" for="tint"></output>
+        <label for="tint">Tint</label><output id="tintOut" for="tint"></output>
         <input id="tint" type="range" min="0" max="1.6" step="0.05">
       </div>
       <div class="ctl">
@@ -171,11 +182,39 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
 'use strict';
 
 /*GRADE-START*/
-// The look, measured from the reference photos: mids pulled far down on a steep
-// curve, white balance pushed cool, warm hues muted, greens leaned toward teal,
-// faintly blue blacks, a little grain.
-var GAMMA = 2.6;      // steepness of the darkening curve
-var TARGET = 0.145;   // mean brightness (0..1) the auto exposure aims for
+// Every look is one set of numbers for the same pipeline: an automatic exposure
+// curve, a white balance shift, hue-aware saturation, split toning, a lifted
+// black point and grain. Blue hour was measured from reference photos; the
+// others are built on warm, creamy, low-contrast color.
+//   target/gamma  mean brightness the auto exposure aims for, and how steep the curve is
+//   gMin/kMin     how far it may brighten a dark photo, or darken a bright one
+//   contrast      S-curve amount; white: where pure white lands (below 1 is creamy)
+//   wb            red, green, blue gains
+//   warmSat, coolSat, greenSat   extra saturation for those hues (negative mutes)
+//   teal          greens lean teal; aqua: blues lean teal
+//   shadow, high  color added to the darkest and brightest tones
+var LOOKS = [
+  { id: 'bluehour', name: 'Blue hour', target: 0.145, gamma: 2.6, gMin: 1, kMin: 0.5, contrast: 0, white: 1,
+    wb: [0.83, 1, 1.10], luma: [0.2126, 0.7152, 0.0722], vmix: 0.35,
+    sat: 0.6, warmSat: -0.42, coolSat: 0, greenSat: 0, teal: 0.8, aqua: 0,
+    shadow: [0, 0.004, 0.011], high: [0, 0, 0], lift: 0.035, liftTone: [0.45, 0.7, 1], grain: 0.05 },
+  { id: 'oldmoney', name: 'Old money', target: 0.39, gamma: 1.35, gMin: 0.85, kMin: 0.7, contrast: 0.2, white: 0.94,
+    wb: [1.04, 1, 0.9], luma: [0.2126, 0.7152, 0.0722], vmix: 0.35,
+    sat: 0.74, warmSat: 0.06, coolSat: -0.3, greenSat: -0.4, teal: 0, aqua: 0,
+    shadow: [0.014, 0.009, 0], high: [0.022, 0.012, -0.022], lift: 0.06, liftTone: [1, 0.86, 0.66], grain: 0.04 },
+  { id: 'riviera', name: 'Riviera', target: 0.5, gamma: 1.05, gMin: 0.7, kMin: 0.85, contrast: 0.16, white: 0.97,
+    wb: [1.07, 1, 0.9], luma: [0.2126, 0.7152, 0.0722], vmix: 0.35,
+    sat: 0.92, warmSat: -0.08, coolSat: 0.12, greenSat: -0.35, teal: 0, aqua: 0.7,
+    shadow: [0, 0.012, 0.02], high: [0.04, 0.02, -0.03], lift: 0.075, liftTone: [0.55, 0.85, 1], grain: 0.03 },
+  { id: 'espresso', name: 'Espresso', target: 0.2, gamma: 2.0, gMin: 1, kMin: 0.55, contrast: 0.12, white: 0.92,
+    wb: [1.07, 1, 0.8], luma: [0.2126, 0.7152, 0.0722], vmix: 0.35,
+    sat: 0.56, warmSat: 0.12, coolSat: -0.55, greenSat: -0.55, teal: 0, aqua: 0,
+    shadow: [0.016, 0.009, 0.002], high: [0.022, 0.01, -0.022], lift: 0.045, liftTone: [1, 0.76, 0.5], grain: 0.05 },
+  { id: 'noir', name: 'Noir', target: 0.3, gamma: 1.5, gMin: 0.9, kMin: 0.6, contrast: 0.38, white: 0.97,
+    wb: [1, 1, 1], luma: [0.42, 0.5, 0.08], vmix: 0.1,
+    sat: 0, warmSat: 0, coolSat: 0, greenSat: 0, teal: 0, aqua: 0,
+    shadow: [0, 0.002, 0.005], high: [0.014, 0.007, -0.01], lift: 0.022, liftTone: [0.85, 0.92, 1], grain: 0.07 }
+];
 
 // Brightness histogram of an RGBA buffer (sampled).
 function measure(data) {
@@ -190,39 +229,48 @@ function measure(data) {
   return { hist: hist, n: n };
 }
 
-// Pick gain k and exponent g so the darkened photo lands on TARGET.
-// Photos that are already dark get a gentler curve instead of being crushed.
-function solveTone(tone) {
+// Pick gain k and exponent g so the graded photo lands on the look's target.
+// Photos already darker than the target get a gentler curve instead of being crushed.
+function solveTone(tone, L) {
   function mean(g) {
     var s = 0;
     for (var i = 1; i < 256; i++) s += tone.hist[i] * Math.pow(i / 255, g);
     return s / Math.max(tone.n, 1);
   }
-  var m = mean(GAMMA);
-  if (m >= TARGET) return { k: Math.max(TARGET / m, 0.5), g: GAMMA };
-  if (mean(1) <= TARGET) return { k: 1, g: 1 };
-  var lo = 1, hi = GAMMA;
+  var m = mean(L.gamma);
+  if (m >= L.target) return { k: Math.max(L.target / m, L.kMin), g: L.gamma };
+  if (mean(L.gMin) <= L.target) return { k: 1, g: L.gMin };
+  var lo = L.gMin, hi = L.gamma;
   for (var j = 0; j < 18; j++) {
     var mid = (lo + hi) / 2;
-    if (mean(mid) > TARGET) lo = mid; else hi = mid;
+    if (mean(mid) > L.target) lo = mid; else hi = mid;
   }
   return { k: 1, g: (lo + hi) / 2 };
 }
 
-function buildParams(s, tone, longEdge) {
-  var t = solveTone(tone);
-  var k = t.k * Math.pow(1.37, s.exposure);   // 1.37 is about one stop
+function buildParams(s, tone, longEdge, L) {
+  var tn = solveTone(tone, L), t = s.tint, tc = t > 1 ? 1 : t;
+  var k = tn.k * Math.pow(1.37, s.exposure);   // 1.37 is about one stop
   var lut = new Float32Array(1026);
-  for (var i = 0; i < 1026; i++) lut[i] = k * Math.pow(Math.min(i, 1024) / 1024, t.g);
+  for (var i = 0; i < 1026; i++) {
+    var o = k * Math.pow(Math.min(i, 1024) / 1024, tn.g);
+    if (o > 1) o = 1;
+    if (L.contrast) o += (o * o * (3 - 2 * o) - o) * L.contrast;
+    lut[i] = o * L.white;
+  }
   // Grain is laid out on a lattice 1400 cells along the long edge, so it has the
   // same visible size on a 2 MP preview and a 48 MP export.
-  var cell = Math.max(longEdge / 1400, 0.25);
+  var cell = Math.max(longEdge / 1400, 0.25), lift = L.lift * s.fade;
   return {
     lut: lut,
-    tint: s.tint,
-    sat: 0.6 * s.color,
-    lift: 0.035 * s.fade,
-    grain: 0.05 * s.grain,
+    wr: 1 + (L.wb[0] - 1) * t, wg: 1 + (L.wb[1] - 1) * t, wb: 1 + (L.wb[2] - 1) * t,
+    yr: L.luma[0], yg: L.luma[1], yb: L.luma[2], vy: 1 - L.vmix, vm: L.vmix,
+    sat: L.sat * s.color, warmSat: L.warmSat, coolSat: L.coolSat, greenSat: L.greenSat,
+    teal: L.teal * tc, aqua: L.aqua * tc,
+    sr: L.shadow[0] * t, sg: L.shadow[1] * t, sb: L.shadow[2] * t,
+    hr: L.high[0] * t, hg: L.high[1] * t, hb: L.high[2] * t,
+    keep: 1 - lift, lr: lift * L.liftTone[0], lg: lift * L.liftTone[1], lb: lift * L.liftTone[2],
+    grain: L.grain * s.grain,
     cell: cell,
     gk: cell <= 1 ? 1 : cell >= 1.5 ? 1.45 : 1 + 0.9 * (cell - 1),   // makes up for interpolation softening
     noise: { iy: NaN, a: null, b: null }
@@ -243,9 +291,10 @@ function latticeRow(arr, iy, len) {
 // whole image, so strips of one photo share the same grain field. Returns the
 // noise state so strips can chain.
 function gradeStrip(d, w, y0, P, seed) {
-  var lut = P.lut, t = P.tint, sat = P.sat, lift = P.lift, ga = P.grain;
-  var wr = 1 - 0.17 * t, wb = 1 + 0.10 * t;
-  var keep = 1 - lift, lr = lift * 0.45, lg = lift * 0.7, lb = lift;
+  var lut = P.lut, wr = P.wr, wg = P.wg, wb = P.wb, yr = P.yr, yg = P.yg, yb = P.yb, vy = P.vy, vm = P.vm;
+  var sat = P.sat, warmSat = P.warmSat, coolSat = P.coolSat, greenSat = P.greenSat, teal = P.teal, aqua = P.aqua;
+  var sr = P.sr, sg = P.sg, sb = P.sb, hr = P.hr, hg = P.hg, hb = P.hb;
+  var keep = P.keep, lr = P.lr, lg = P.lg, lb = P.lb, ga = P.grain;
   var st = seed | 0 || 1;
   var inv = 1 / P.cell, gk = P.gk, N = P.noise, len = Math.ceil(w * inv) + 3;
   var rows = (d.length / (4 * w)) | 0, i = 0;
@@ -259,11 +308,11 @@ function gradeStrip(d, w, y0, P, seed) {
     }
     var A = N.a, B = N.b, gx = 0;
     for (var x = 0; x < w; x++, i += 4, gx += inv) {
-      var r = d[i] / 255 * wr, g = d[i + 1] / 255, b = d[i + 2] / 255 * wb;
+      var r = d[i] / 255 * wr, g = d[i + 1] / 255 * wg, b = d[i + 2] / 255 * wb;
       var mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
-      var Y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      var Y = yr * r + yg * g + yb * b;
       // brightness leans on the strongest channel so saturated reds and blues are not crushed
-      var V = 0.65 * Y + 0.35 * mx;
+      var V = vy * Y + vm * mx;
       var f = (V > 1 ? 1 : V) * 1024, i0 = f | 0;
       var sc = V > 1e-4 ? (lut[i0] + (lut[i0 + 1] - lut[i0]) * (f - i0)) / V : 0;
       r *= sc; g *= sc; b *= sc;
@@ -274,17 +323,22 @@ function gradeStrip(d, w, y0, P, seed) {
       var ch = mx - mn, sf = sat;
       if (ch > 1e-5) {
         var warm = (r - b) / ch;                 // +1 red/yellow side, -1 blue side
-        if (warm > 0) sf *= 1 - 0.42 * warm;     // mute warm hues
-        if (g > b) {                             // greens and yellow-greens lean teal
+        sf *= warm > 0 ? 1 + warmSat * warm : 1 - coolSat * warm;
+        if (g > b) {                             // greens and yellow-greens
           var gr = (g - r) / ch * 1.5 + 0.25;
-          if (gr > 0) b += (g - b) * 0.8 * (gr > 1 ? 1 : gr) * (t > 1 ? 1 : t);
+          if (gr > 0) { if (gr > 1) gr = 1; sf *= 1 + greenSat * gr; b += (g - b) * teal * gr; }
+        } else if (aqua > 0 && b > r) {          // blues lean teal
+          var bq = (b - (r > g ? r : g)) / ch;
+          if (bq > 0) g += (b - g) * aqua * bq;
         }
       }
       r = Y2 + (r - Y2) * sf; g = Y2 + (g - Y2) * sf; b = Y2 + (b - Y2) * sf;
 
-      var sh = 1 - Y2; sh *= sh; sh *= sh;       // blue settles into the shadows
-      g += 0.004 * t * sh; b += 0.011 * t * sh;
-      r = r * keep + lr; g = g * keep + lg; b = b * keep + lb;
+      var yc = Y2 > 1 ? 1 : Y2, sh = 1 - yc, hl = yc * yc;   // split tone: shadows one color, highlights another
+      sh *= sh; sh *= sh;
+      r = (r + sr * sh + hr * hl) * keep + lr;
+      g = (g + sg * sh + hg * hl) * keep + lg;
+      b = (b + sb * sh + hb * hl) * keep + lb;
 
       st ^= st << 13; st ^= st >>> 17; st ^= st << 5;
       var fine = ((st & 0xffff) + (st >>> 16)) / 65536 - 1;
@@ -493,7 +547,7 @@ var JPEG = (function () {
 })();
 /*JPEG-END*/
 
-var KEY = 'bluehour.settings.v1', META_KEY = 'bluehour.details.v1';
+var KEY = 'bluehour.settings.v1', META_KEY = 'bluehour.details.v1', LOOK_KEY = 'bluehour.look.v1';
 var DEF = { exposure: 0, tint: 1, color: 1, fade: 0.4, grain: 0.35 };
 var SEED = 0x2f6e2b1;
 var COARSE = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -510,8 +564,12 @@ var S = loadSettings();
 var photos = [];          // { name, file, tone, thumbSrc, thumbCtx, button }
 var cur = -1, curSrc = null, work = null, isExample = true;
 var showOriginal = false, raf = 0, busy = false, loadToken = 0;
-var keepMeta = true;
-try { keepMeta = localStorage.getItem(META_KEY) !== '0'; } catch (e) {}
+var keepMeta = true, look = LOOKS[0];
+try {
+  keepMeta = localStorage.getItem(META_KEY) !== '0';
+  var savedLook = localStorage.getItem(LOOK_KEY);
+  LOOKS.forEach(function (L) { if (L.id === savedLook) look = L; });
+} catch (e) {}
 
 function loadSettings() {
   var s = {}, k;
@@ -573,7 +631,7 @@ function render() {
     work = vctx.createImageData(curSrc.width, curSrc.height);
   }
   work.data.set(curSrc.data);
-  gradeStrip(work.data, curSrc.width, 0, buildParams(S, curTone(), Math.max(curSrc.width, curSrc.height)), SEED);
+  gradeStrip(work.data, curSrc.width, 0, buildParams(S, curTone(), Math.max(curSrc.width, curSrc.height), look), SEED);
   vctx.putImageData(work, 0, 0);
 }
 var exampleTone = null;
@@ -586,9 +644,48 @@ function setPreview(source, w, h) {
 function renderThumbs() {
   photos.forEach(function (p) {
     var out = new ImageData(new Uint8ClampedArray(p.thumbSrc.data), p.thumbSrc.width, p.thumbSrc.height);
-    gradeStrip(out.data, 128, 0, buildParams(S, p.tone, 1400), SEED);
+    gradeStrip(out.data, 128, 0, buildParams(S, p.tone, 1400, look), SEED);
     p.thumbCtx.putImageData(out, 0, 0);
   });
+  renderLooks();
+}
+
+// ---------- looks ----------
+// Each look is shown as a small version of the photo on screen.
+var exampleThumb = null, lookTiles = [];
+LOOKS.forEach(function (L) {
+  var b = document.createElement('button'), c = document.createElement('canvas'), name = document.createElement('span');
+  b.type = 'button'; b.className = 'look';
+  c.width = c.height = 128;
+  name.textContent = L.name;
+  b.appendChild(c); b.appendChild(name);
+  b.addEventListener('click', function () {
+    look = L;
+    try { localStorage.setItem(LOOK_KEY, L.id); } catch (e) {}
+    markLook(); schedule(); renderThumbs();
+  });
+  $('looks').appendChild(b);
+  lookTiles.push({ look: L, button: b, ctx: c.getContext('2d') });
+});
+function markLook() {
+  lookTiles.forEach(function (t) { t.button.setAttribute('aria-pressed', String(t.look === look)); });
+}
+function renderLooks() {
+  var src = isExample ? exampleThumb : photos[cur] && photos[cur].thumbSrc;
+  if (!src) return;
+  var tone = curTone();
+  lookTiles.forEach(function (t) {
+    var out = new ImageData(new Uint8ClampedArray(src.data), 128, 128);
+    gradeStrip(out.data, 128, 0, buildParams(S, tone, 1400, t.look), SEED);
+    t.ctx.putImageData(out, 0, 0);
+  });
+}
+function squareThumb(source, w, h) {
+  var side = Math.min(w, h), tc = document.createElement('canvas');
+  tc.width = tc.height = 128;
+  var tcx = tc.getContext('2d', { willReadFrequently: true });
+  tcx.drawImage(source, (w - side) / 2, (h - side) / 2, side, side, 0, 0, 128, 128);
+  return { canvas: tc, ctx: tcx, data: tcx.getImageData(0, 0, 128, 128) };
 }
 
 // ---------- loading photos ----------
@@ -672,11 +769,31 @@ async function select(i) {
     if (token !== loadToken) { im.done(); return; }
     var pv = fit(im.w, im.h, PREVIEW_EDGE);
     setPreview(im.src, pv.w, pv.h); im.done();
-    render();
+    render(); renderLooks();
   } catch (e) { say('That photo could not be reopened.'); }
 }
+function showExample() {
+  isExample = true; cur = -1; loadToken++;
+  setPreview(exampleScene, exampleScene.width, exampleScene.height);
+  render(); renderLooks();
+}
+function removeCurrent() {
+  if (busy || isExample || !photos[cur]) return;
+  var gone = photos.splice(cur, 1)[0], at = cur;
+  gone.button.remove();
+  if (!photos.length) { showExample(); say('Photo removed. Add photos to start again.'); }
+  else {
+    cur = -1;
+    select(Math.min(at, photos.length - 1));
+    say('Photo removed. ' + photos.length + ' left.');
+  }
+  updateChrome();
+}
+$('remove').addEventListener('click', removeCurrent);
 function updateChrome() {
   $('badge').hidden = !isExample;
+  $('remove').hidden = isExample;
+  $('remove').disabled = busy;
   $('strip').hidden = photos.length < 2;
   $('save').disabled = busy || isExample;
   $('saveAll').hidden = photos.length < 2;
@@ -721,7 +838,7 @@ async function renderAt(p, scale, onProgress) {
     cx.imageSmoothingQuality = 'high';
     var details = keepMeta && p.exif ? JPEG.patchExif(p.exif.slice(), W, H) : null;
     var enc = new JPEG.Writer(W, H, 92, details);
-    var P = buildParams(S, p.tone, Math.max(W, H)), seed = SEED, ky = im.h / H;
+    var P = buildParams(S, p.tone, Math.max(W, H), look), seed = SEED, ky = im.h / H;
     for (var y = 0; y < H; y += rows) {
       var hh = Math.min(rows, H - y);
       cx.drawImage(im.src, 0, y * ky, im.w, hh * ky, 0, 0, W, hh);
@@ -733,7 +850,7 @@ async function renderAt(p, scale, onProgress) {
       await tick();
     }
     var blob = new Blob(enc.finish(), { type: 'image/jpeg' });
-    return { name: p.name.replace(/\.[^.]+$/, '') + '-bluehour.jpg', blob: blob, w: W, h: H, full: scale === 1 };
+    return { name: p.name.replace(/\.[^.]+$/, '') + '-' + look.id + '.jpg', blob: blob, w: W, h: H, full: scale === 1 };
   } finally {
     im.done(); c.width = c.height = 1;
   }
@@ -935,10 +1052,12 @@ function drawExample() {
 
 // ---------- start ----------
 syncControls();
-var ex = drawExample();
-setPreview(ex, ex.width, ex.height);
+markLook();
+var exampleScene = drawExample();
+exampleThumb = squareThumb(exampleScene, exampleScene.width, exampleScene.height).data;
+setPreview(exampleScene, exampleScene.width, exampleScene.height);
 exampleTone = measure(curSrc.data);
-render();
+render(); renderLooks();
 updateChrome();
 })();
 </script>
