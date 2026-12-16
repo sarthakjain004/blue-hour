@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blue hour filter</title>
-<meta name="claude:search" content="A photo filter tool with thirteen looks, including Blue hour (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. It opens with five example photos to try the looks on. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
+<meta name="claude:search" content="A photo filter tool with thirteen looks, including Blue hour (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. It opens with five example photos to try the looks on, and can load your own .cube LUT files, which stay on your device. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Blue hour">
@@ -66,6 +66,9 @@ h1 { font: italic 400 34px/1 var(--font-display); margin: 0 0 6px; letter-spacin
 .looks { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
 @media (min-width: 880px) { .looks { flex-wrap: wrap; overflow-x: visible; gap: 12px 14px; padding-bottom: 2px; } }
 .look { flex: none; display: grid; gap: 6px; width: 76px; padding: 0; background: none; border: 0; color: var(--fog); font: 500 12px/1.2 var(--font-body); text-align: center; cursor: pointer; scroll-snap-align: start; }
+.look .plus { display: grid; place-items: center; width: 76px; height: 76px; border: 1px dashed #3b4c5a; border-radius: 4px; font: 300 30px/1 var(--font-body); color: var(--fog); }
+.look.lut { position: relative; }
+.look.lut::after { content: "LUT"; position: absolute; top: 5px; left: 5px; padding: 3px 5px; font: 600 10px/1 var(--font-mono); letter-spacing: 0.05em; color: var(--paper); background: rgba(7, 10, 14, 0.78); border-radius: 2px; }
 .look canvas { display: block; width: 76px; height: 76px; border: 1px solid var(--line); border-radius: 4px; }
 .look[aria-pressed="true"] { color: var(--paper); }
 .look[aria-pressed="true"] canvas { border-color: var(--steel); box-shadow: 0 0 0 1px var(--steel); }
@@ -111,7 +114,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
   <header class="top">
     <div>
       <h1>Blue hour</h1>
-      <p>Thirteen looks, from blue dusk to old money and film. Add photos, pick a look, and save them all at full resolution.</p>
+      <p>Thirteen looks, or load your own .cube LUTs. Add photos, pick a look, and save them all at full resolution.</p>
     </div>
     <div>
       <input class="vh" id="file" type="file" accept="image/*" multiple>
@@ -131,13 +134,17 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
     </section>
 
     <section class="panel" aria-label="Look">
-      <div class="looks" id="looks" role="group" aria-label="Choose a look"></div>
+      <div class="looks" id="looks" role="group" aria-label="Choose a look">
+        <button class="look add" id="lutAdd" type="button"><span class="plus" aria-hidden="true">+</span><span>Add LUT</span></button>
+      </div>
+      <input class="vh" id="lutFile" type="file" multiple tabindex="-1" aria-hidden="true">
+      <button class="link" id="lutRemove" type="button" hidden>Remove this LUT</button>
       <div class="ctl">
         <label for="exposure">Exposure</label><output id="exposureOut" for="exposure"></output>
         <input id="exposure" type="range" min="-1.5" max="1.5" step="0.05">
       </div>
       <div class="ctl">
-        <label for="tint">Tint</label><output id="tintOut" for="tint"></output>
+        <label for="tint" id="tintLabel">Tint</label><output id="tintOut" for="tint"></output>
         <input id="tint" type="range" min="0" max="1.6" step="0.05">
       </div>
       <div class="ctl">
@@ -285,6 +292,7 @@ function solveTone(tone, L) {
 }
 
 function buildParams(s, tone, longEdge, L) {
+  if (L.cube) return buildCubeParams(s, longEdge, L);
   var tn = solveTone(tone, L), t = s.tint, tc = t > 1 ? 1 : t;
   var k = tn.k * Math.pow(1.37, s.exposure);   // 1.37 is about one stop
   var lut = new Float32Array(1026);
@@ -327,6 +335,7 @@ function latticeRow(arr, iy, len) {
 // whole image, so strips of one photo share the same grain field. Returns the
 // noise state so strips can chain.
 function gradeStrip(d, w, y0, P, seed) {
+  if (P.cube) return gradeCube(d, w, y0, P, seed);
   var lut = P.lut, wr = P.wr, wg = P.wg, wb = P.wb, yr = P.yr, yg = P.yg, yb = P.yb, vy = P.vy, vm = P.vm;
   var sat = P.sat, warmSat = P.warmSat, coolSat = P.coolSat, greenSat = P.greenSat, teal = P.teal, aqua = P.aqua, dens = P.dens;
   var sr = P.sr, sg = P.sg, sb = P.sb, hr = P.hr, hg = P.hg, hb = P.hb;
@@ -389,6 +398,115 @@ function gradeStrip(d, w, y0, P, seed) {
     }
   }
   return st;
+}
+// A loaded .cube LUT is applied as its maker made it: no automatic exposure.
+// Exposure comes first, then the LUT; Strength (the Tint slider), Color, Fade
+// and Grain act on the result.
+function buildCubeParams(s, longEdge, L) {
+  var cell = Math.max(longEdge / 1400, 0.25);
+  return {
+    cube: L.cube, k: Math.pow(1.37, s.exposure), mix: s.tint, sat: s.color,
+    lift: 0.03 * s.fade, grain: 0.04 * s.grain,
+    cell: cell,
+    gk: cell <= 1 ? 1 : cell >= 1.5 ? 1.45 : 1 + 0.9 * (cell - 1),
+    noise: { iy: NaN, a: null, b: null }
+  };
+}
+
+// Tetrahedral interpolation through the 3D table (red index changes fastest, as
+// in the .cube format).
+function gradeCube(d, w, y0, P, seed) {
+  var C = P.cube, N = C.size, T = C.data, n1 = N - 1, sG = N, sB = N * N, sRGB = 1 + sG + sB;
+  var r0 = C.min[0], g0 = C.min[1], b0 = C.min[2];
+  var rs = n1 / (C.max[0] - r0), gs = n1 / (C.max[1] - g0), bs = n1 / (C.max[2] - b0);
+  var k = P.k / 255, mix = P.mix, sat = P.sat, lift = P.lift, keep = 1 - lift, ga = P.grain;
+  var st = seed | 0 || 1;
+  var inv = 1 / P.cell, gk = P.gk, Nz = P.noise, len = Math.ceil(w * inv) + 3;
+  var rows = (d.length / (4 * w)) | 0, i = 0;
+  if (ga > 0 && (!Nz.a || Nz.a.length < len)) { Nz.a = new Float32Array(len); Nz.b = new Float32Array(len); Nz.iy = NaN; }
+  for (var y = 0; y < rows; y++) {
+    var gy = (y0 + y) * inv, iy = Math.floor(gy), fy = gy - iy;
+    if (ga > 0 && Nz.iy !== iy) {
+      if (Nz.iy === iy - 1) { var sw = Nz.a; Nz.a = Nz.b; Nz.b = sw; latticeRow(Nz.b, iy + 1, len); }
+      else { latticeRow(Nz.a, iy, len); latticeRow(Nz.b, iy + 1, len); }
+      Nz.iy = iy;
+    }
+    var A = Nz.a, B = Nz.b, gx = 0;
+    for (var x = 0; x < w; x++, i += 4, gx += inv) {
+      var r = d[i] * k, g = d[i + 1] * k, b = d[i + 2] * k;
+      if (r > 1) r = 1; if (g > 1) g = 1; if (b > 1) b = 1;
+      var fr = (r - r0) * rs, fg = (g - g0) * gs, fb = (b - b0) * bs;
+      if (fr < 0) fr = 0; else if (fr > n1) fr = n1;
+      if (fg < 0) fg = 0; else if (fg > n1) fg = n1;
+      if (fb < 0) fb = 0; else if (fb > n1) fb = n1;
+      var ir = fr | 0, ig = fg | 0, ib = fb | 0;
+      if (ir === n1) ir--; if (ig === n1) ig--; if (ib === n1) ib--;
+      var dr = fr - ir, dg = fg - ig, db = fb - ib;
+      var base = ir + ig * sG + ib * sB, c1, c2, w1, w2, w3;
+      if (dr >= dg) {
+        if (dg >= db) { c1 = base + 1; c2 = base + 1 + sG; w1 = dr; w2 = dg; w3 = db; }
+        else if (dr >= db) { c1 = base + 1; c2 = base + 1 + sB; w1 = dr; w2 = db; w3 = dg; }
+        else { c1 = base + sB; c2 = base + 1 + sB; w1 = db; w2 = dr; w3 = dg; }
+      } else {
+        if (db >= dg) { c1 = base + sB; c2 = base + sG + sB; w1 = db; w2 = dg; w3 = dr; }
+        else if (db >= dr) { c1 = base + sG; c2 = base + sG + sB; w1 = dg; w2 = db; w3 = dr; }
+        else { c1 = base + sG; c2 = base + 1 + sG; w1 = dg; w2 = dr; w3 = db; }
+      }
+      var p0 = base * 3, p1 = c1 * 3, p2 = c2 * 3, p3 = (base + sRGB) * 3;
+      var lr = T[p0] + w1 * (T[p1] - T[p0]) + w2 * (T[p2] - T[p1]) + w3 * (T[p3] - T[p2]);
+      var lg = T[p0 + 1] + w1 * (T[p1 + 1] - T[p0 + 1]) + w2 * (T[p2 + 1] - T[p1 + 1]) + w3 * (T[p3 + 1] - T[p2 + 1]);
+      var lb = T[p0 + 2] + w1 * (T[p1 + 2] - T[p0 + 2]) + w2 * (T[p2 + 2] - T[p1 + 2]) + w3 * (T[p3 + 2] - T[p2 + 2]);
+      r += (lr - r) * mix; g += (lg - g) * mix; b += (lb - b) * mix;
+      if (sat !== 1) {
+        var Y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        r = Y + (r - Y) * sat; g = Y + (g - Y) * sat; b = Y + (b - Y) * sat;
+      }
+      r = r * keep + lift; g = g * keep + lift; b = b * keep + lift;
+
+      st ^= st << 13; st ^= st >>> 17; st ^= st << 5;
+      var fine = ((st & 0xffff) + (st >>> 16)) / 65536 - 1;
+      var n = fine * 0.0028;
+      if (ga > 0) {
+        var Yn = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        var ix = gx | 0, fx = gx - ix;
+        var na = A[ix] + (A[ix + 1] - A[ix]) * fx, nb = B[ix] + (B[ix + 1] - B[ix]) * fx;
+        n += ((na + (nb - na) * fy) * gk * 0.8 + fine * 0.45) * ga * (0.3 + 1.4 * Math.sqrt(Yn > 0 ? Yn : 0));
+      }
+      d[i] = (r + n) * 255; d[i + 1] = (g + n) * 255; d[i + 2] = (b + n) * 255;
+    }
+  }
+  return st;
+}
+
+// Reads a .cube file (Adobe/Resolve 3D LUT text format).
+function parseCube(text) {
+  var lines = text.split(/\r\n|\n|\r/), size = 0, title = '', min = [0, 0, 0], max = [1, 1, 1], out = null, n = 0;
+  for (var i = 0; i < lines.length; i++) {
+    var ln = lines[i].trim();
+    if (!ln || ln.charCodeAt(0) === 35) continue;                 // blank or # comment
+    var c = ln.charCodeAt(0);
+    if ((c >= 48 && c <= 57) || c === 45 || c === 46 || c === 43) {
+      if (!out) {
+        if (!(size >= 2 && size <= 129)) throw new Error(size > 129 ? 'big' : 'format');
+        out = new Float32Array(size * size * size * 3);
+      }
+      var parts = ln.split(/\s+/);
+      if (parts.length < 3 || n + 3 > out.length) throw new Error('format');
+      out[n++] = +parts[0]; out[n++] = +parts[1]; out[n++] = +parts[2];
+      continue;
+    }
+    var key = ln.split(/\s+/)[0].toUpperCase(), rest = ln.slice(key.length).trim();
+    if (key === 'TITLE') title = rest.replace(/^"|"$/g, '').trim();
+    else if (key === 'LUT_3D_SIZE') size = parseInt(rest, 10);
+    else if (key === 'LUT_1D_SIZE') throw new Error('1d');
+    else if (key === 'DOMAIN_MIN') min = rest.split(/\s+/).map(Number);
+    else if (key === 'DOMAIN_MAX') max = rest.split(/\s+/).map(Number);
+    else if (key === 'LUT_3D_INPUT_RANGE') { var rg = rest.split(/\s+/).map(Number); min = [rg[0], rg[0], rg[0]]; max = [rg[1], rg[1], rg[1]]; }
+  }
+  if (!out || n !== out.length) throw new Error('format');
+  for (var j = 0; j < 3; j++) if (!(isFinite(min[j]) && isFinite(max[j]) && max[j] > min[j])) throw new Error('format');
+  for (var q = 0; q < out.length; q++) if (out[q] !== out[q]) throw new Error('format');
+  return { title: title, size: size, min: min.slice(0, 3), max: max.slice(0, 3), data: out };
 }
 /*GRADE-END*/
 
@@ -689,24 +807,121 @@ function renderThumbs() {
 
 // ---------- looks ----------
 // Each look is shown as a small version of the photo on screen.
-var exampleThumb = null, lookTiles = [];
-LOOKS.forEach(function (L) {
+var exampleThumb = null, lookTiles = [], userLooks = [];
+function addLookTile(L) {
   var b = document.createElement('button'), c = document.createElement('canvas'), name = document.createElement('span');
-  b.type = 'button'; b.className = 'look';
+  b.type = 'button'; b.className = L.cube ? 'look lut' : 'look';
   c.width = c.height = 128;
   name.textContent = L.name;
   b.appendChild(c); b.appendChild(name);
-  b.addEventListener('click', function () {
-    look = L;
-    try { localStorage.setItem(LOOK_KEY, L.id); } catch (e) {}
-    markLook(); schedule(); renderThumbs();
-  });
-  $('looks').appendChild(b);
-  lookTiles.push({ look: L, button: b, ctx: c.getContext('2d') });
-});
+  b.addEventListener('click', function () { chooseLook(L); });
+  $('looks').insertBefore(b, $('lutAdd'));
+  var t = { look: L, button: b, ctx: c.getContext('2d') };
+  lookTiles.push(t);
+  return t;
+}
+LOOKS.forEach(addLookTile);
+function chooseLook(L) {
+  look = L;
+  try { localStorage.setItem(LOOK_KEY, L.id); } catch (e) {}
+  markLook(); schedule(); renderThumbs();
+}
 function markLook() {
   lookTiles.forEach(function (t) { t.button.setAttribute('aria-pressed', String(t.look === look)); });
+  $('lutRemove').hidden = !look.cube;
+  $('tintLabel').textContent = look.cube ? 'Strength' : 'Tint';
 }
+
+// ---------- your own LUTs ----------
+// A .cube file is read on the device and kept there (IndexedDB). It is never
+// uploaded: the page has no server to send it to.
+var lutDB = null;
+function openLutDB() {
+  if (!lutDB) lutDB = new Promise(function (res) {
+    try {
+      var rq = indexedDB.open('bluehour', 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore('luts', { keyPath: 'id' }); };
+      rq.onsuccess = function () { res(rq.result); };
+      rq.onerror = rq.onblocked = function () { res(null); };
+    } catch (e) { res(null); }
+  });
+  return lutDB;
+}
+function lutStore(mode, fn) {
+  return openLutDB().then(function (db) {
+    if (!db) return null;
+    return new Promise(function (res) {
+      try {
+        var tx = db.transaction('luts', mode), rq = fn(tx.objectStore('luts'));
+        tx.oncomplete = function () { res(rq && rq.result !== undefined ? rq.result : true); };
+        tx.onerror = tx.onabort = function () { res(null); };
+      } catch (e) { res(null); }
+    });
+  });
+}
+function slug(t) { return t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); }
+function addUserLut(rec) {
+  var L = { id: rec.id, name: rec.name, tag: slug(rec.name) || 'lut', cube: { size: rec.size, min: rec.min, max: rec.max, data: rec.data } };
+  userLooks.push(L);
+  addLookTile(L);
+  return L;
+}
+function loadUserLuts() {
+  lutStore('readonly', function (st) { return st.getAll(); }).then(function (list) {
+    if (!list || !list.length) return;
+    list.sort(function (a, b) { return (a.added || 0) - (b.added || 0); });
+    var restore = null;
+    list.forEach(function (rec) {
+      try { var L = addUserLut(rec); if (rec.id === savedLook) restore = L; } catch (e) {}
+    });
+    if (restore) chooseLook(restore); else renderLooks();
+  });
+}
+var LUT_ERRORS = {
+  '1d': 'is a 1D LUT or has a 1D shaper. Only plain 3D .cube LUTs work here.',
+  big: 'is larger than 129 points, which this page cannot hold.',
+  size: 'is over 40 MB, too large for a LUT.',
+  format: 'is not a .cube LUT this page can read.'
+};
+$('lutAdd').addEventListener('click', function () { $('lutFile').click(); });
+$('lutFile').addEventListener('change', async function () {
+  var files = Array.prototype.slice.call(this.files || []);
+  this.value = '';
+  if (!files.length) return;
+  var last = null, saved = true, problems = [];
+  for (var i = 0; i < files.length; i++) {
+    var f = files[i];
+    try {
+      if (f.size > 40 * 1048576) throw new Error('size');
+      var cube = parseCube(await f.text());
+      var nm = (cube.title || f.name.replace(/\.[^.]+$/, '')).replace(/\s+/g, ' ').trim().slice(0, 24) || 'LUT';
+      var rec = { id: 'lut-' + Date.now().toString(36) + '-' + i, name: nm, size: cube.size, min: cube.min, max: cube.max, data: cube.data, added: Date.now() + i };
+      last = addUserLut(rec);
+      if (!(await lutStore('readwrite', function (st) { return st.put(rec); }))) saved = false;
+    } catch (e) {
+      problems.push('\u201c' + f.name + '\u201d ' + (LUT_ERRORS[e.message] || LUT_ERRORS.format));
+    }
+  }
+  if (last) {
+    chooseLook(last);
+    last.tile = lookTiles[lookTiles.length - 1];
+    try { last.tile.button.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
+  }
+  var msg = last
+    ? 'Added \u201c' + last.name + '\u201d. ' + (saved ? 'It is kept on this device. ' : 'It will be gone when you close this page. ') +
+      'LUTs made for standard (Rec.709) footage suit photos; Apple Log conversion LUTs expect Log video and look too contrasty on photos.'
+    : '';
+  say((msg + (problems.length ? ' ' + problems.join(' ') : '')).trim());
+});
+$('lutRemove').addEventListener('click', function () {
+  var L = look;
+  if (!L.cube) return;
+  for (var i = 0; i < lookTiles.length; i++) if (lookTiles[i].look === L) { lookTiles[i].button.remove(); lookTiles.splice(i, 1); break; }
+  userLooks.splice(userLooks.indexOf(L), 1);
+  lutStore('readwrite', function (st) { return st.delete(L.id); });
+  chooseLook(LOOKS[0]);
+  say('Removed the LUT \u201c' + L.name + '\u201d from this device.');
+});
 function renderLooks() {
   var src = isExample ? exampleThumb : photos[cur] && photos[cur].thumbSrc;
   if (!src) return;
@@ -941,7 +1156,7 @@ async function renderAt(p, scale, onProgress) {
       await tick();
     }
     var blob = new Blob(enc.finish(), { type: 'image/jpeg' });
-    return { name: p.name.replace(/\.[^.]+$/, '') + '-' + look.id + '.jpg', blob: blob, w: W, h: H, full: scale === 1 };
+    return { name: p.name.replace(/\.[^.]+$/, '') + '-' + (look.tag || look.id) + '.jpg', blob: blob, w: W, h: H, full: scale === 1 };
   } finally {
     im.done(); c.width = c.height = 1;
   }
@@ -1157,6 +1372,7 @@ exampleTone = measure(curSrc.data);
 render(); renderLooks();
 updateChrome();
 loadExamples();
+loadUserLuts();
 })();
 </script>
 </body>
