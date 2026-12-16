@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blue Hour · Photos &amp; Video LUTs</title>
-<meta name="claude:search" content="A photo editor and video LUT preview tool with downloadable Rec.709, HLG, Apple Log and Apple Log 2 LUTs. Photo editing offers fifteen looks, including Cypress, Last Light and OG (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. It opens with five example photos to try the looks on, and can load your own .cube LUT files, which stay on your device. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
+<meta name="claude:search" content="A photo and video editor with MP4 export, audio playback, split comparisons and adjustable intensity with downloadable Rec.709, HLG, Apple Log and Apple Log 2 LUTs. Photo editing offers fifteen looks, including Cypress, Last Light and OG (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. It opens with five example photos to try the looks on, and can load your own .cube LUT files, which stay on your device. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Blue hour">
@@ -180,6 +180,72 @@ input[type=range]::-webkit-slider-runnable-track{background:#555c60;height:3px}
  .top:has(#save:not([hidden])) #photoActions{width:100%}
  #photoActions .btn{flex:1}
 }
+#videoWork .panel{gap:10px}
+#videoWork select{width:auto;min-width:0;max-width:68%;font:inherit;font-size:14px;background:#111416;color:var(--paper);border:1px solid #43494b;border-radius:8px;padding:10px}
+#videoWork .look canvas{aspect-ratio:1.68}
+#videoWork button:disabled{opacity:.5;cursor:default}
+#videoWork p:empty{display:none}
+#videoWork #videoReady[hidden],#videoWork #videoProgress[hidden]{display:none}
+#videoWork .transport #timeline::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--steel) var(--played,0%),#535b60 var(--played,0%));height:4px;border-radius:8px}
+#videoWork .transport #timeline::-moz-range-progress{background:var(--steel)}
+#videoWork .transport #timeline::-webkit-slider-thumb{height:17px;width:17px;margin-top:-7px}
+#videoWork #videoReady button{flex:1 0 auto}
+#videoWork #clipBadge{max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+#videoWork .videoFrame{background:#090b0c}
+#videoWork #clipLook{overflow:hidden;text-overflow:ellipsis}
+#videoWork #videoHint{line-height:1.5}
+#videoWork .transport button{touch-action:manipulation}
+#videoWork .videoFrame:has(#wipe:not([hidden])) #clipBadge{display:none}
+#videoWork .stage.theater #picture{max-height:100%}
+#videoWork .stage.theater #motion{height:100%}
+#videoWork .stage.theater #clipBadge{display:none}
+#videoWork .stage.theater{padding-top:max(10px,env(safe-area-inset-top))}
+@media (pointer:coarse){#videoWork .transport button{min-height:44px;min-width:44px}}
+@media (max-width:879px) and (min-height:541px){
+ #videoWork .stage:not(.theater) .videoFrame{height:clamp(190px,36svh,425px)}
+}
+@media (max-height:620px){#videoWork .stage:not(.theater){position:static}}
+#videoWork .look{font-size:13px}
+#videoWork .look[aria-pressed=true] canvas{outline-color:var(--steel)}
+#picture{height:100%;max-width:100%;position:relative;display:grid;place-items:center}
+#motion{width:100%;height:100%;min-height:0;cursor:pointer}
+#wipe{position:absolute;inset:0;--at:50%}
+#wipe:before,#wipe:after{position:absolute;content:"";left:var(--at);background:white;top:0;height:100%;width:2px;transform:translateX(-50%);box-shadow:0 1px 6px #0008}
+#wipe:after{content:"‹  ›";white-space:pre;top:50%;width:38px;height:38px;line-height:36px;text-align:center;font-size:20px;color:white;border:1px solid #fffa;background:#101415aa;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#wipe input{opacity:0;position:absolute;inset:0;height:100%;cursor:ew-resize}
+#wipe:focus-within{outline:2px solid var(--steel)}
+#clipLoading{position:absolute;background:#121516df;padding:9px 15px;border-radius:8px;max-width:90%}
+.transport{display:flex;flex-wrap:wrap;gap:0 12px;align-items:center}
+.transport button{background:none;border:none;display:grid;place-items:center;color:var(--paper);width:40px;height:40px;font-size:23px;cursor:pointer;border-radius:50%}
+.transport button:hover{background:var(--line)}
+.transport #play{background:var(--steel);color:var(--ink)}
+.transport svg{width:21px;height:21px;fill:currentColor}
+#timeline{flex:0 0 100%;height:30px;margin-bottom:3px}
+#volume{width:85px}
+#elapsed,#dimensions{font:13px var(--font-mono);font-variant-numeric:tabular-nums}
+#dimensions{margin-left:auto;color:var(--fog)}
+#videoWork .exportOptions,#videoReady,#videoProgress{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#videoWork .exportOptions>*{flex:1 0 auto;min-height:44px}
+#videoDest:not([hidden])+#exportClip{flex-basis:100%}
+#videoProgress progress{flex:1;accent-color:var(--steel)}
+#videoWork #exportNote{color:var(--steel);overflow-wrap:anywhere}
+#videoWork .stage.theater{position:fixed;inset:0;z-index:15;padding:16px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom));background:var(--ink);grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr)}
+#videoWork .stage.theater .videoFrame{height:100%}
+#videoWork .theater #motion{max-height:100%}
+@media(max-width:879px){
+  #videoWork .videoFrame{height:min(38svh,420px)}
+  #videoWork #motion{max-height:100%}
+  #videoWork .stage{gap:4px}
+  #videoWork .panel{padding:12px}
+  #videoWork .previewHead strong{font-size:13px}
+  #videoWork .switch button{padding:9px}
+  .transport{gap:0 5px}
+  #volume{max-width:14vw}
+  #elapsed,#dimensions{font-size:12px}
+  #videoWork .looks{gap:10px}
+}
+@media(max-width:560px){#dimensions{display:none}#sound{margin-left:auto}}
+@media(max-width:365px){#volume{display:none}}
 </style>
 </head>
 <body>
@@ -209,34 +275,63 @@ input[type=range]::-webkit-slider-runnable-track{background:#555c60;height:3px}
         <strong id="clipLook">OG</strong>
         <div class="switch" role="group" aria-label="Compare clip">
           <button id="videoOriginal" aria-pressed="false">Original</button>
+          <button id="videoSplit" aria-pressed="false">Split</button>
           <button id="videoEdited" aria-pressed="true">Edited</button>
         </div>
       </div>
-      <div class="frame">
-        <video id="sourceClip" playsinline muted loop hidden></video>
-        <canvas id="motion" width="800" height="614"></canvas>
+      <div class="frame videoFrame">
+        <video id="sourceClip" playsinline loop preload="auto" hidden></video>
+        <div id="picture">
+          <canvas id="motion" width="800" height="614" aria-label="Clip preview"></canvas>
+          <div id="wipe" hidden>
+            <input type="range" id="splitPoint" aria-label="Before and after divider" min="0" max="100" value="50">
+          </div>
+        </div>
         <span class="badge" id="clipBadge">Sample clip</span>
+        <span id="clipLoading" role="status">Opening video…</span>
       </div>
       <div class="transport">
-        <button class="btn" id="play">Play</button>
-        <input id="timeline" type="range" min="0" max="1" value="0" step="0.01" aria-label="Clip position">
-        <output id="elapsed">0:00</output>
+        <input id="timeline" type="range" min="0" max="1" value="0" step="0.001" aria-label="Clip position">
+        <button id="play" aria-label="Play" title="Play or pause (Space)"></button>
+        <output id="elapsed">0:00 / 0:00</output>
+        <span id="dimensions"></span>
+        <button id="sound" aria-label="Mute" title="Mute (M)"></button>
+        <input type="range" id="volume" min="0" max="1" value="1" step=".01" aria-label="Volume">
+        <button id="fullscreen" aria-label="Expand preview" title="Expand preview">⛶</button>
       </div>
       <p id="videoStatus" role="status"></p>
     </section>
     <section class="panel" aria-label="Video LUTs">
-      <label for="format">Video input</label>
+      <div class="row"><label for="format">Input</label>
       <select id="format">
         <option value="709">Rec.709 SDR</option>
         <option value="log">Apple Log</option>
         <option value="log2">Apple Log 2</option>
         <option value="hlg">HLG HDR</option>
       </select>
-      <p id="videoHint"></p>
-      <button id="download" class="btn primary" disabled>Download LUT</button>
-      <h2>Video looks</h2>
+      </div>
+      <div class="row"><h2>Looks</h2><button class="textbtn" id="download" disabled>Download LUT</button></div>
       <div class="looks expanded" id="videoLooks"></div>
-      <p>Preview here, then apply the LUT in your video editor to export the finished clip.</p>
+      <div class="ctl">
+        <label for="mix">Intensity</label><output id="mixOut" for="mix">100%</output>
+        <input type="range" id="mix" min="0" max="100" value="100">
+      </div>
+      <div class="row exportOptions">
+        <select id="quality" aria-label="Export size">
+          <option value="1920">Up to 1080p</option>
+          <option value="0">Original size</option>
+          <option value="1280">Up to 720p</option>
+        </select>
+        <select id="videoDest" aria-label="Video destination" hidden>
+          <option value="photos">Apple Photos</option>
+          <option value="download">Downloads</option>
+        </select>
+        <button class="btn primary" id="exportClip" disabled>Export MP4</button>
+      </div>
+      <div id="videoProgress" hidden><progress max="1" value="0" aria-label="Export progress"></progress><button class="textbtn" id="cancelExport">Cancel</button></div>
+      <div id="videoReady" hidden><button class="btn primary" id="shareMovie">Share / Save Video</button><button class="btn" id="getMovie">Download MP4</button></div>
+      <p id="exportNote" role="status"></p>
+      <p id="videoHint"></p>
     </section>
   </div>
   <div class="work" id="photoWork">
@@ -306,6 +401,8 @@ input[type=range]::-webkit-slider-runnable-track{background:#555c60;height:3px}
   </div>
 </div>
 
+<script src="video-renderer.js"></script>
+<script src="video-export.js"></script>
 <script src="video.js"></script>
 <script src="studio-luts.js"></script>
 <script>

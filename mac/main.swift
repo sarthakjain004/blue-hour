@@ -6,10 +6,36 @@ import ImageIO
 let root = Bundle.main.resourceURL!.appendingPathComponent("Editor")
 let home = URL(string: "bluehour://editor/index.html")!
 
+func importInPhotos(_ file: URL) -> String? {
+    let safe = file.path.replacingOccurrences(of:"\\",with:"\\\\").replacingOccurrences(of:"\"",with:"\\\"")
+    let source = """
+    set pictureFile to (POSIX file "\(safe)") as alias
+    tell application "Photos"
+        if not (exists album "Blue Hour") then
+            make new album named "Blue Hour"
+        end if
+        set importedItems to import {pictureFile} into album "Blue Hour" skip check duplicates true
+        return count of importedItems
+    end tell
+    """
+    var error: NSDictionary?
+    let result = NSAppleScript(source:source)?.executeAndReturnError(&error)
+    guard error == nil, result?.int32Value == 1 else {
+        let reason = error?[NSAppleScript.errorNumber] as? Int == -1743
+            ? "Allow Blue Hour to control Photos under System Settings → Privacy & Security → Automation."
+            : "Photos could not confirm the import."
+        return reason
+    }
+    return nil
+}
+
 class Editor: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKUIDelegate, WKURLSchemeHandler, WKNavigationDelegate, WKDownloadDelegate {
     var window: NSWindow!
+    let movie = VideoWriter()
+    func applicationWillTerminate(_ notification: Notification) { movie.abort() }
     func applicationDidFinishLaunching(_ notification: Notification) {
         let config = WKWebViewConfiguration()
+        config.userContentController.addScriptMessageHandler(movie, contentWorld: .page, name: "blueHourMovie")
         config.setURLSchemeHandler(self, forURLScheme: "bluehour")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "blueHourSave")
         let web = WKWebView(frame:.zero, configuration:config)
@@ -31,7 +57,8 @@ class Editor: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, 
             task.didFailWithError(URLError(.fileDoesNotExist)); return
         }
         let mime = UTType(filenameExtension:file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        task.didReceive(URLResponse(url:url,mimeType:mime,expectedContentLength:data.count,textEncodingName:nil))
+        let headers = ["Content-Type": mime, "Content-Length": String(data.count)]
+        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!)
         task.didReceive(data)
         task.didFinish()
     }
@@ -74,24 +101,8 @@ class Editor: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, 
             }
             try data.write(to:file,options:.withoutOverwriting)
             if toPhotos {
-                let safe = file.path.replacingOccurrences(of:"\\",with:"\\\\").replacingOccurrences(of:"\"",with:"\\\"")
-                let source = """
-                set pictureFile to (POSIX file "\(safe)") as alias
-                tell application "Photos"
-                    if not (exists album "Blue Hour") then
-                        make new album named "Blue Hour"
-                    end if
-                    set importedItems to import {pictureFile} into album "Blue Hour" skip check duplicates true
-                    return count of importedItems
-                end tell
-                """
-                var error: NSDictionary?
-                let result = NSAppleScript(source:source)?.executeAndReturnError(&error)
-                guard error == nil, result?.int32Value == 1 else {
-                    let reason = error?[NSAppleScript.errorNumber] as? Int == -1743
-                        ? "Allow Blue Hour to control Photos under System Settings → Privacy & Security → Automation."
-                        : "Photos could not confirm the import."
-                    replyHandler(nil,reason+" JPEG saved in Pictures/Blue Hour Exports."); return
+                if let reason = importInPhotos(file) {
+                        replyHandler(nil,reason+" JPEG saved in Pictures/Blue Hour Exports."); return
                 }
             }
             replyHandler(true,nil)

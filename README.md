@@ -4,7 +4,13 @@ A one-page photo filter with fifteen looks: OG (original Blue hour), Cypress, La
 
 ## Video
 
-Open the Video tab to preview a local clip and download a 33-point .cube LUT. Select Rec.709 for SDR, or the matching Apple Log, Apple Log 2 or HLG input for unconverted footage. Browser playback can color-manage the preview, so confirm the result and export the actual clip in your editor. The sample uses Rec.709 and is a slow zoom on the lake photo credited below. OG uses a fixed curve for video to avoid frame-to-frame exposure shifts.
+Open Video and add a local clip. Choose Rec.709 for SDR or already normalized video. Apple Log, Apple Log 2, and HLG are for unconverted signals. The browser or OS may already color-manage decoded frames. For critical Log and HDR work, download the selected 33-point cube and apply it to the original signal in a color-managed editor. OG uses a fixed video curve to avoid exposure jumps.
+
+The player offers a draggable split, adjustable intensity, and expanded viewing. Press Space to play, M to mute, and the arrow keys to seek five seconds. Preview mute and volume leave the exported sound unchanged. The sample uses a slow zoom on the credited lake photo with an original synthesized audio loop.
+
+Export MP4 renders the selected look to SDR H.264 with the primary audio track in AAC where available. This requires compatible WebCodecs support. Keep the editor open during export. Web exports default to a 1920-pixel long edge for mobile use, and Mac exports default to original size. The website offers Share / Save Video when file sharing is supported, plus a download. In the Mac app choose Downloads or Apple Photos. Movies saved to Photos have a local copy in ~/Movies/Blue Hour Exports.
+
+The exporter loads the bundled [Mediabunny 1.66.8](https://www.npmjs.com/package/mediabunny/v/1.66.8) browser build on demand. Source is available in that package under src, distributed under the [Mozilla Public License 2.0](vendor/mediabunny-LICENSE.txt).
 
 ## Your own LUTs
 
@@ -28,4 +34,4 @@ The five photos in `examples/` are CC0 (public domain dedication), originally pu
 
 Run `mac/build.command` on macOS with the Xcode command line tools installed. This builds a local copy of the editor in ~/Applications/Blue Hour.app. The app offers Apple Photos or Downloads for single and batch JPEG exports. Apple Photos keeps a JPEG in ~/Pictures/Blue Hour Exports and imports it into the Blue Hour album in Photos. Allow Blue Hour to control Photos on the first import. Each save creates a separate copy.
 
-On the website, Mac browsers with file sharing can open the system Share menu. Select Add to Photos if offered. Other browsers use Downloads. Video exports are LUT files.
+On the website, Mac browsers with file sharing can open the system Share menu. Select Add to Photos if offered. Other browsers use Downloads.
