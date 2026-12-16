@@ -2,6 +2,10 @@
 
 A one-page photo filter with fifteen looks: OG (original Blue hour), Cypress, Last Light, Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. All looks are original; none are copies of commercial presets or LUTs.
 
+## Video
+
+Open the Video tab to preview a local clip and download a 33-point .cube LUT. Select Rec.709 for SDR, or the matching Apple Log, Apple Log 2 or HLG input for unconverted footage. Browser playback can color-manage the preview, so confirm the result and export the actual clip in your editor. The sample uses Rec.709 and is a slow zoom on the lake photo credited below. OG uses a fixed curve for video to avoid frame-to-frame exposure shifts.
+
 ## Your own LUTs
 
 Tap **Add LUT** to load a 3D `.cube` LUT, for example one you bought. The file is read on your device and kept in the browser's storage there; it is never uploaded. LUTs made for standard (Rec.709) footage suit photos. Apple Log conversion LUTs expect Log video, so they look too contrasty on photos. With a LUT selected, the Tint slider becomes Strength.

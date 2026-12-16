@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Blue hour filter</title>
-<meta name="claude:search" content="A photo filter tool with fifteen looks, including Cypress, Last Light and OG (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. It opens with five example photos to try the looks on, and can load your own .cube LUT files, which stay on your device. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
+<title>Blue Hour · Photos &amp; Video LUTs</title>
+<meta name="claude:search" content="A photo editor and video LUT preview tool with downloadable Rec.709, HLG, Apple Log and Apple Log 2 LUTs. Photo editing offers fifteen looks, including Cypress, Last Light and OG (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. It opens with five example photos to try the looks on, and can load your own .cube LUT files, which stay on your device. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Blue hour">
@@ -66,9 +66,6 @@ h1 { font: italic 400 34px/1 var(--font-display); margin: 0 0 6px; letter-spacin
 .looks { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
 @media (min-width: 880px) { .looks { flex-wrap: wrap; overflow-x: visible; gap: 12px 14px; padding-bottom: 2px; } }
 .look { flex: none; display: grid; gap: 6px; width: 76px; padding: 0; background: none; border: 0; color: var(--fog); font: 500 12px/1.2 var(--font-body); text-align: center; cursor: pointer; scroll-snap-align: start; }
-.look .plus { display: grid; place-items: center; width: 76px; height: 76px; border: 1px dashed #3b4c5a; border-radius: 4px; font: 300 30px/1 var(--font-body); color: var(--fog); }
-.look.lut { position: relative; }
-.look.lut::after { content: "LUT"; position: absolute; top: 5px; left: 5px; padding: 3px 5px; font: 600 10px/1 var(--font-mono); letter-spacing: 0.05em; color: var(--paper); background: rgba(7, 10, 14, 0.78); border-radius: 2px; }
 .look canvas { display: block; width: 76px; height: 76px; border: 1px solid var(--line); border-radius: 4px; }
 .look[aria-pressed="true"] { color: var(--paper); }
 .look[aria-pressed="true"] canvas { border-color: var(--steel); box-shadow: 0 0 0 1px var(--steel); }
@@ -107,38 +104,165 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
 .sheet img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; -webkit-touch-callout: default; user-select: auto; }
 #sheetList { display: grid; gap: 14px; justify-items: center; }
 @media (prefers-reduced-motion: no-preference) { .chip, .btn { transition: background-color 0.12s, border-color 0.12s; } }
+/* Photo-first workspace */
+:root { --ink:#111416; --slate:#1a1e21; --line:#32373a; --paper:#f6f4ef; --fog:#bcc2c5; --steel:#f3cd92 }
+[hidden]{display:none!important}
+.app{max-width:1400px;padding:0 clamp(14px,3vw,48px) 36px;gap:22px}
+.top,.previewHead,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.top{padding:14px 0;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:37px}
+h2{margin:0;font-size:17px;font-weight:500}
+.top .actions{padding:0;gap:8px}
+.btn{border-color:#484f52;border-radius:9px}
+.btn:hover,.textbtn:hover,.switch button:hover{filter:brightness(1.14)}
+.previewHead strong{font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.switch{display:flex;padding:3px;border-radius:10px;background:#24292d}
+.switch button,.textbtn{cursor:pointer;border:0;background:none;color:var(--fog);font:500 14px var(--font-body);padding:8px 15px;border-radius:7px}
+.switch button[aria-pressed=true]{color:var(--ink);background:var(--paper)}
+.textbtn{padding:8px 0;color:var(--steel)}
+.stage,.panel,.work{min-width:0}
+.stage{grid-template-columns:minmax(0,1fr)}
+.frame{align-items:center;border:0;border-radius:10px;background:#090b0c}
+.frame.drop{outline:2px solid var(--steel)}
+.badge,.chip{font:500 12px var(--font-body);text-transform:none;letter-spacing:0;border:none;background:#121516bf;border-radius:6px}
+.strip{gap:10px;scrollbar-width:thin;padding:5px 3px}
+.thumb{width:58px;height:58px;border-radius:8px}
+.panel{gap:12px;border-radius:15px;padding:16px 20px 20px}
+.looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px;overflow:visible;padding:2px}
+.looks:not(.expanded) .look:nth-child(n+4){display:none}
+.look{width:100%;min-width:0;font-size:13px;gap:7px;overflow-wrap:anywhere}
+.look canvas{width:100%;height:auto;aspect-ratio:1.24;object-fit:cover;border-radius:9px}
+.look[aria-pressed=true]{color:var(--steel);font-weight:600}
+.look[aria-pressed=true] canvas,.thumb[aria-current=true]{outline:2px solid var(--steel);outline-offset:2px;box-shadow:none;border-color:transparent}
+#lutAdd{min-height:38px;color:var(--fog);font-size:14px}
+.divider,.check{border-top:1px solid var(--line);padding-top:12px}
+.ctl{gap:1px;font-size:14px}
+.ctl output{color:var(--steel)}
+input[type=range]::-webkit-slider-runnable-track{background:#555c60;height:3px}
+#status{font-size:13px}
+@media(min-width:880px){
+ .work{grid-template-columns:minmax(0,1fr) 370px;gap:28px}
+ .stage{position:sticky;top:15px}
+ .frame{height:clamp(345px,calc(100dvh - 277px),850px)}
+ #view{max-height:100%;object-fit:contain}
+}
+@media(max-width:879px){
+ .app{gap:4px}
+ .top{padding:10px 0}
+ h1{font-size:30px}
+ .top .btn{font-size:13px;min-height:40px;padding:0 11px}
+ .stage{gap:8px;padding-bottom:8px}
+ .work{gap:6px;grid-template-columns:minmax(0,1fr)}
+ .thumb{width:44px;height:44px}
+ .panel{padding:8px 14px 16px;gap:10px}
+ #view{max-height:39svh}
+ .look canvas{aspect-ratio:1.45}
+ #status{font-size:12px;min-height:0}
+ .switch button{padding:8px 13px}
+ .top .actions{margin-left:auto}
+}
+@media(max-height:540px){.stage{position:static}}
+#motion{display:block;max-width:100%;max-height:100%;object-fit:contain}
+#videoWork p{color:var(--fog);font-size:13px;margin:0}
+#format{padding:12px;color:var(--paper);background:var(--ink);border:1px solid #52585d;border-radius:8px;font:inherit;width:100%}
+.transport{display:grid;grid-template-columns:76px 1fr auto;gap:16px;align-items:center;font-variant-numeric:tabular-nums}
+.top nav{margin-right:auto;margin-left:24px}
+@media(max-width:879px){
+ #motion{max-height:36svh}
+ .top nav{margin-left:0}
+ .top nav button{padding:8px 10px}
+ .top h1{font-size:26px}
+ .top{gap:6px}
+ .top .btn{padding:0 8px}
+ #photoActions:has(#saveAll:not([hidden])){width:100%;justify-content:space-between}
+}
+@media(max-width:480px){
+ .top:has(#save:not([hidden])) #photoActions{width:100%}
+ #photoActions .btn{flex:1}
+}
 </style>
 </head>
 <body>
 <main class="app">
   <header class="top">
-    <div>
-      <h1>Blue hour</h1>
-      <p>Fifteen looks, or load your own .cube LUTs. Add photos, pick a look, and save them all at full resolution.</p>
+    <h1>Blue Hour</h1>
+    <nav class="switch" aria-label="Media type"><button id="photoMode" aria-pressed="true">Photos</button><button id="videoMode" aria-pressed="false">Video</button></nav>
+    <div id="clipActions" hidden>
+      <input id="videoFile" class="vh" type="file" accept="video/*,.mov,.mp4">
+      <label class="btn primary" for="videoFile">+ Add video</label>
     </div>
-    <div>
+    <div class="actions" id="photoActions">
       <input class="vh" id="file" type="file" accept="image/*" multiple>
-      <label class="btn primary" for="file">Add photos</label>
+      <label class="btn primary" for="file">+ Add photos</label>
+      <button class="btn primary" id="save" type="button" hidden>Save photo</button>
+      <button class="btn" id="saveAll" type="button" hidden>Save all</button>
     </div>
   </header>
 
-  <div class="work">
+  <div class="work" id="videoWork" hidden>
+    <section class="stage" aria-label="Video preview">
+      <div class="previewHead">
+        <strong id="clipLook">OG</strong>
+        <div class="switch" role="group" aria-label="Compare clip">
+          <button id="videoOriginal" aria-pressed="false">Original</button>
+          <button id="videoEdited" aria-pressed="true">Edited</button>
+        </div>
+      </div>
+      <div class="frame">
+        <video id="sourceClip" playsinline muted loop hidden></video>
+        <canvas id="motion" width="800" height="614"></canvas>
+        <span class="badge" id="clipBadge">Sample clip</span>
+      </div>
+      <div class="transport">
+        <button class="btn" id="play">Play</button>
+        <input id="timeline" type="range" min="0" max="1" value="0" step="0.01" aria-label="Clip position">
+        <output id="elapsed">0:00</output>
+      </div>
+      <p id="videoStatus" role="status"></p>
+    </section>
+    <section class="panel" aria-label="Video LUTs">
+      <label for="format">Video input</label>
+      <select id="format">
+        <option value="709">Rec.709 SDR</option>
+        <option value="log">Apple Log</option>
+        <option value="log2">Apple Log 2</option>
+        <option value="hlg">HLG HDR</option>
+      </select>
+      <p id="videoHint"></p>
+      <button id="download" class="btn primary" disabled>Download LUT</button>
+      <h2>Video looks</h2>
+      <div class="looks expanded" id="videoLooks"></div>
+      <p>Preview here, then apply the LUT in your video editor to export the finished clip.</p>
+    </section>
+  </div>
+  <div class="work" id="photoWork">
     <section class="stage" aria-label="Preview">
+      <div class="previewHead">
+        <strong id="current"></strong>
+        <div class="switch" role="group" aria-label="Compare photo">
+          <button id="cmp" aria-pressed="false">Original</button>
+          <button id="edit" aria-pressed="true">Edited</button>
+        </div>
+      </div>
       <div class="frame" id="frame">
         <canvas id="view" width="1200" height="900"></canvas>
         <span class="badge" id="badge">Example scene</span>
         <button class="chip rm" id="remove" type="button" hidden>Remove</button>
-        <button class="chip" id="cmp" type="button" aria-pressed="false">Show original</button>
+
       </div>
       <div class="strip" id="strip" hidden aria-label="Photos"></div>
+      <div class="bar" id="bar" role="progressbar" aria-label="Rendering" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i></i></div>
+      <p id="status" role="status">Choose a sample or add your own photos.</p>
     </section>
 
     <section class="panel" aria-label="Look">
+      <div class="row"><h2>Looks</h2><button class="textbtn" id="more" aria-controls="looks" aria-expanded="false">All looks</button></div>
       <div class="looks" id="looks" role="group" aria-label="Choose a look">
-        <button class="look add" id="lutAdd" type="button"><span class="plus" aria-hidden="true">+</span><span>Add LUT</span></button>
       </div>
+      <button id="lutAdd" class="btn">+ Import LUT</button>
       <input class="vh" id="lutFile" type="file" multiple tabindex="-1" aria-hidden="true">
       <button class="link" id="lutRemove" type="button" hidden>Remove this LUT</button>
+      <div class="row divider"><h2>Adjust</h2><button class="textbtn" id="reset">Reset sliders</button></div>
       <div class="ctl">
         <label for="exposure">Exposure</label><output id="exposureOut" for="exposure"></output>
         <input id="exposure" type="range" min="-1.5" max="1.5" step="0.05">
@@ -160,13 +284,6 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
         <input id="grain" type="range" min="0" max="1" step="0.05">
       </div>
       <label class="check" for="meta"><input id="meta" type="checkbox" checked> Keep date, camera and location details</label>
-      <div class="actions">
-        <button class="btn primary" id="save" type="button" disabled>Save photo</button>
-        <button class="btn" id="saveAll" type="button" hidden>Save all</button>
-        <button class="link" id="reset" type="button">Reset look</button>
-      </div>
-      <div class="bar" id="bar" role="progressbar" aria-label="Rendering" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i></i></div>
-      <p id="status" role="status">These are example photos. Add your own to save them.</p>
     </section>
   </div>
 </main>
@@ -185,6 +302,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
   </div>
 </div>
 
+<script src="video.js"></script>
 <script src="studio-luts.js"></script>
 <script>
 (function () {
@@ -767,6 +885,7 @@ function syncControls() {
 }
 Object.keys(DEF).forEach(function (k) {
   $(k).addEventListener('input', function () {
+    previewOriginal(false);
     S[k] = parseFloat(this.value);
     $(k + 'Out').textContent = FORMAT[k](S[k]);
     schedule();
@@ -779,21 +898,24 @@ $('meta').addEventListener('change', function () {
   try { localStorage.setItem(META_KEY, keepMeta ? '1' : '0'); } catch (e) {}
 });
 $('reset').addEventListener('click', function () {
+  previewOriginal(false);
   for (var k in DEF) S[k] = DEF[k];
   syncControls(); saveSettings(); schedule(); renderThumbs();
 });
-$('cmp').addEventListener('click', function () {
-  showOriginal = !showOriginal;
-  this.setAttribute('aria-pressed', String(showOriginal));
-  this.textContent = showOriginal ? 'Showing original' : 'Show original';
+function previewOriginal(original) {
+  showOriginal = original;
+  $('cmp').setAttribute('aria-pressed', String(original));
+  $('edit').setAttribute('aria-pressed', String(!original));
   schedule();
-});
+}
+$('cmp').onclick = function () { previewOriginal(true); };
+$('edit').onclick = function () { previewOriginal(false); };
 
 // ---------- preview ----------
 function schedule() { if (!raf) raf = requestAnimationFrame(render); }
 function render() {
   raf = 0;
-  if (!curSrc) return;
+  if (!curSrc || (!isExample && !photos[cur])) return;
   if (showOriginal) { vctx.putImageData(curSrc, 0, 0); return; }
   if (!work || work.width !== curSrc.width || work.height !== curSrc.height) {
     work = vctx.createImageData(curSrc.width, curSrc.height);
@@ -828,18 +950,28 @@ function addLookTile(L) {
   name.textContent = L.name;
   b.appendChild(c); b.appendChild(name);
   b.addEventListener('click', function () { chooseLook(L); });
-  $('looks').insertBefore(b, $('lutAdd'));
+  $('looks').appendChild(b);
   var t = { look: L, button: b, ctx: c.getContext('2d') };
   lookTiles.push(t);
   return t;
 }
 LOOKS.forEach(addLookTile);
+function expandLooks(expanded) {
+  $('looks').classList.toggle('expanded', expanded);
+  $('more').setAttribute('aria-expanded', String(expanded));
+  $('more').textContent = expanded ? 'Show less' : 'All looks';
+}
+$('more').onclick = function () { expandLooks(!$('looks').classList.contains('expanded')); };
+
 function chooseLook(L) {
   look = L;
+  previewOriginal(false);
   try { localStorage.setItem(LOOK_KEY, L.id); } catch (e) {}
   markLook(); schedule(); renderThumbs();
 }
 function markLook() {
+  $('current').textContent = look.name;
+  if (!LOOKS.slice(0,3).includes(look)) expandLooks(true);
   lookTiles.forEach(function (t) { t.button.setAttribute('aria-pressed', String(t.look === look)); });
   $('lutRemove').hidden = !userLooks.includes(look);
   $('tintLabel').textContent = look.cube ? 'Strength' : 'Tint';
@@ -1031,11 +1163,12 @@ async function addFiles(list) {
 // Real photos to try the looks on until the viewer adds their own. All are CC0
 // (public domain) from Wikimedia Commons; credits are in the README.
 var EXAMPLES = [
+  { src: 'examples/lake.jpg', credit: 'Nitish Meena' },
   { src: 'examples/portrait.jpg', credit: 'Seth Doyle' },
   { src: 'examples/camera.jpg', credit: 'Tikkho Maciel' },
   { src: 'examples/street.jpg', credit: 'Imani Clovis' },
   { src: 'examples/brunch.jpg', credit: 'Ali Inay' },
-  { src: 'examples/lake.jpg', credit: 'Nitish Meena' }
+
 ];
 var exampleToken = 0;
 function forget(p) {
@@ -1114,7 +1247,10 @@ function updateChrome() {
   $('remove').hidden = ex;
   $('remove').disabled = busy;
   $('strip').hidden = photos.length < 2;
+  $('save').hidden = ex;
   $('save').disabled = busy || ex;
+  $('file').disabled = busy;
+  $('file').nextElementSibling.classList.toggle('primary', ex);
   $('saveAll').hidden = own < 2;
   $('saveAll').disabled = busy;
   $('saveAll').textContent = 'Save all ' + own;
@@ -1372,12 +1508,6 @@ function drawExample() {
 // ---------- start ----------
 syncControls();
 markLook();
-// on a phone the looks scroll sideways: start with the chosen one in view
-lookTiles.forEach(function (t) {
-  if (t.look !== look || LOOKS.slice(0, 3).includes(look)) return;
-  var box = $('looks'), br = box.getBoundingClientRect(), tr = t.button.getBoundingClientRect();
-  box.scrollLeft = Math.max(0, tr.left - br.left - (br.width - tr.width) / 2);
-});
 var exampleScene = drawExample();
 exampleThumb = squareThumb(exampleScene, exampleScene.width, exampleScene.height).data;
 setPreview(exampleScene, exampleScene.width, exampleScene.height);
@@ -1386,6 +1516,7 @@ render(); renderLooks();
 updateChrome();
 loadExamples();
 loadUserLuts();
+setupVideo(gradeCube, buildCubeParams, fit, squareThumb);
 })();
 </script>
 </body>
