@@ -18,8 +18,8 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>studio.bluehour.maceditor</string>
 <key>CFBundleExecutable</key><string>BlueHour</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>2</string>
-<key>CFBundleShortVersionString</key><string>1.1</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>1.2</string>
 <key>NSAppleEventsUsageDescription</key><string>Import photos and videos you save into your Blue Hour album in Photos.</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

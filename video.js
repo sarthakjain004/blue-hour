@@ -1,4 +1,4 @@
-function setupVideo(grade, params, fit, squareThumb) {
+function setupVideo(grade, params, fit, squareThumb, enterPhotos) {
   const $ = id => document.getElementById(id);
   const video = $('sourceClip');
   const stage = $('videoWork').querySelector('.stage');
@@ -14,8 +14,8 @@ function setupVideo(grade, params, fit, squareThumb) {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
   const input = () => file ? format.value : '709';
   const settings = {exposure:0,tint:1,color:1,fade:0,grain:0};
-  function makeTable(data) {
-    return params(settings,800,{cube:{size:33,min:[0,0,0],max:[1,1,1],data}});
+  function makeTable(data,size=33) {
+    return params(settings,800,{cube:{size,min:[0,0,0],max:[1,1,1],data}});
   }
   // WKURLSchemeHandler returns status 0 for successfully delivered local bytes.
   async function asset(path) {
@@ -26,17 +26,51 @@ function setupVideo(grade, params, fit, squareThumb) {
   }
   function load(id, space) {
     const key = space+'-'+id;
+    if (!tables.has(key) && key==='709-8') tables.set(key,Promise.resolve(defaultTable()));
     if (!tables.has(key)) {
       const pending = asset('video-luts/'+key+'.bin').then(r=>r.arrayBuffer()).then(buffer=>{
         if (buffer.byteLength !== 33**3*6) throw Error('Incomplete LUT');
-        return makeTable(Float32Array.from(new Uint16Array(buffer),v=>v/65535));
+        const values=new Uint16Array(buffer);
+        const data=new Float32Array(values.length);
+        for(let i=0;i<values.length;i++) data[i]=values[i]/65535;
+        return makeTable(data);
       }).catch(error=>{ tables.delete(key); throw error; });
       tables.set(key,pending);
     }
     return tables.get(key);
   }
   const count = 33**3*3;
-  const identity = makeTable(Float32Array.from({length:count},(_,i)=>Math.floor(i/3/33**(i%3))%33/32));
+  const ramp=new Float32Array(count);
+  for(let n=0;n<count;n+=3){
+    const index=n/3;
+    ramp[n]=(index%33)/32;
+    ramp[n+1]=(Math.floor(index/33)%33)/32;
+    ramp[n+2]=Math.floor(index/1089)/32;
+  }
+  const identity=makeTable(ramp);
+  // Fixed OG curve on the 33³ Rec.709 grid. Calculate locally to avoid an
+  // additional network round trip before the first graded frame.
+  function defaultTable() {
+    const out=new Float32Array(count);
+    const unit=x=>Math.max(0,Math.min(1,x));
+    const quantize=x=>Math.round(unit(x)*65535)/65535;
+    for(let i=0;i<count;i+=3) {
+      const r=ramp[i]*.83, g=ramp[i+1], b=ramp[i+2]*1.1;
+      const y=r*.2126+g*.7152+b*.0722;
+      const peak=Math.max(r,g,b);
+      const v=.65*y+.35*peak;
+      const gain=.85*Math.pow(Math.min(1,v),2.2)/Math.max(v,1e-8);
+      const chroma=Math.max(.00001,peak-Math.min(r,g,b));
+      const saturation=.6*(1-.42*Math.max(0,(r-b)/chroma));
+      const blue=b+Math.max(0,g-b)*.8*unit(1.5*(g-r)/chroma+.25);
+      const shadow=(1-y*gain)**4;
+      out[i]=quantize((y+(r-y)*saturation)*gain*.986+.45*.014);
+      out[i+1]=quantize(((y+(g-y)*saturation)*gain+shadow*.004)*.986+.7*.014);
+      out[i+2]=quantize(((y+(blue-y)*saturation)*gain+shadow*.011)*.986+.014);
+    }
+    return makeTable(out);
+  }
+
   function clean(space) { return space==='709' ? identity : load(0,space); }
   // Blend with a normalized base so lowering strength keeps the input conversion.
   function blend(base, look, amount) {
@@ -60,10 +94,33 @@ function setupVideo(grade, params, fit, squareThumb) {
     const n=Number.isFinite(seconds)?Math.floor(seconds):0;
     return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
   }
+  let frameDirty=true;
+  let firstFramePending=true, firstCallback, firstTimeout;
+  // WebKit can report loadeddata before a decoded surface is ready for the
+  // GPU. Uploading synchronously in that event occasionally stalls for 1s.
+  function firstFrame() {
+    if (!firstFramePending || video.readyState<2) return;
+    firstFramePending=false;
+    clearTimeout(firstTimeout);
+    if(firstCallback!==undefined) video.cancelVideoFrameCallback(firstCallback);
+    firstCallback=undefined;
+    frameDirty=true;
+    draw();
+    $('clipLoading').hidden=true;
+    scheduleThumbnails(40);
+  }
+  function setSource(url) {
+    clearTimeout(firstTimeout);
+    if(firstCallback!==undefined) video.cancelVideoFrameCallback(firstCallback);
+    firstFramePending=true;
+    video.src=url;
+    firstCallback=video.requestVideoFrameCallback?.(firstFrame);
+  }
   function draw() {
-    if (!active || video.readyState<2 || broken || exporter.busy) return;
+    if (!active || firstFramePending || video.readyState<2 || broken || exporter.busy) return;
     const divider = view==='split' ? $('splitPoint').value/100 : Number(view==='before');
-    renderer.draw(table,divider);
+    renderer.draw(table,divider,video,frameDirty);
+    frameDirty=false;
     if (!dragging) {
       timeline.value=video.currentTime;
       timeline.style.setProperty('--played',100*video.currentTime/video.duration+'%');
@@ -81,20 +138,43 @@ function setupVideo(grade, params, fit, squareThumb) {
     if(video.requestVideoFrameCallback) frameRequest=video.requestVideoFrameCallback(paint);
     else frameRequest=requestAnimationFrame(paint);
   }
-  function paint() { draw(); nextFrame(); }
-  function thumbnails() {
-    if (!active || video.readyState<2 || broken) return;
-    const source=squareThumb(video,video.videoWidth,video.videoHeight).data;
-    for (const {canvas,look,button} of tiles.values()) {
-      if (button.hidden || !look) continue;
-      const image=new ImageData(source.data.slice(),128,128);
-      grade(image.data,128,0,look,42);
-      canvas.getContext('2d').putImageData(image,0,0);
-    }
+  function paint() {
+    frameDirty=true;
+    draw();
+    nextFrame();
   }
-  function scheduleThumbnails() {
+  // The 9-point contact sheet is only for the small tiles. The canvas,
+  // downloaded LUT and MP4 always receive the full selected 33-point table.
+  const smallTables=new Map();
+  function thumbnailTables(space) {
+    if (!smallTables.has(space)) {
+      const pending=asset('video-luts/'+space+'-thumbs.bin').then(r=>r.arrayBuffer()).then(buffer=>{
+        const stride=9**3*3;
+        if(buffer.byteLength!==9*stride) throw Error('Missing preview table');
+        const values=new Uint8Array(buffer), data=new Float32Array(values.length);
+        for(let i=0;i<values.length;i++) data[i]=values[i]/255;
+        return names.map((_,id)=>makeTable(data.subarray(id*stride,(id+1)*stride),9));
+      }).catch(error=>{smallTables.delete(space);throw error;});
+      smallTables.set(space,pending);
+    }
+    return smallTables.get(space);
+  }
+  let thumbRevision=0;
+  function scheduleThumbnails(delay=90) {
     clearTimeout(thumbRequest);
-    thumbRequest=setTimeout(thumbnails,100);
+    const revision=++thumbRevision;
+    thumbRequest=setTimeout(async()=>{
+      const space=input();
+      const previews=await thumbnailTables(space).catch(()=>null);
+      if (revision!==thumbRevision || !active || video.readyState<2 || broken || exporter.busy) return;
+      const source=squareThumb(video,video.videoWidth,video.videoHeight).data;
+      for (const [id,{canvas,button}] of tiles) {
+        if (button.hidden) continue;
+        const image=new ImageData(source.data.slice(),128,128);
+        if(previews) grade(image.data,128,0,previews[id],42);
+        canvas.getContext('2d').putImageData(image,0,0);
+      }
+    },delay);
   }
   function compare(mode) {
     view=mode;
@@ -122,20 +202,21 @@ function setupVideo(grade, params, fit, squareThumb) {
     if (space==='709' && selected===0) selected=8;
     if (selected===0) $('mix').value=100;
     $('mix').disabled=selected===0;
-    const changed=thumbnailSpace!==preview;
+    const changed=thumbnailSpace!==preview || tiles.get(0).button.hidden!==(space==='709');
     thumbnailSpace=preview;
     tiles.forEach((tile,id)=>{
       tile.button.hidden=id===0 && space==='709';
       tile.button.setAttribute('aria-pressed',String(id===selected));
-      if (changed) tile.look=null;
     });
     $('clipLook').textContent=names[selected];
     $('videoHint').textContent=space==='709'?'For standard SDR video and clips already converted to Rec.709.':'Use on unconverted footage. Output is Rec.709 SDR. Browser color management can affect the result.';
     if(!file && space!=='709') $('videoHint').textContent+=' The sample uses Rec.709. Input applies to the LUT download.';
-    table=exportTable=currentTables=null;
+    exportTable=currentTables=null;
+    if (changed) table=null;
     $('download').textContent='Loading…';
     controls();
     note.textContent='';
+    if(changed && !firstFramePending) scheduleThumbnails(16);
     try {
       const result=await Promise.all([clean(preview),load(selected,preview),clean(space),load(selected,space)]);
       if(ticket!==serial) return;
@@ -150,12 +231,6 @@ function setupVideo(grade, params, fit, squareThumb) {
       console.error(error);
       return;
     }
-    const requests=order.filter(id=>id!==0 || space!=='709').map(async id=>{
-      const look=id===0 ? await clean(preview) : await load(id,preview);
-      if(ticket===serial) tiles.get(id).look=look;
-    });
-    await Promise.allSettled(requests);
-    if(ticket===serial) thumbnails();
   }
   order.forEach(id=>{
     const button=document.createElement('button');
@@ -167,6 +242,8 @@ function setupVideo(grade, params, fit, squareThumb) {
     button.append(canvas,label);
     $('videoLooks').append(button);
     tiles.set(id,{button,canvas});
+    // A pointer can arrive before the click. Start the selected table early.
+    button.onpointerdown=()=>{ load(id,format.value).catch(()=>{}); };
     button.onclick=()=>{selected=id; if(view==='before') compare('after'); prepare();};
   });
   function switchMode(isVideo) {
@@ -176,14 +253,20 @@ function setupVideo(grade, params, fit, squareThumb) {
     $('videoMode').setAttribute('aria-pressed',String(active));
     $('photoWork').hidden=$('photoActions').hidden=active;
     $('videoWork').hidden=$('clipActions').hidden=!active;
-    if(!active) {stage.classList.remove('theater'); video.pause(); return;}
+    if(!active) {
+      if(stage.classList.contains('theater')) $('fullscreen').click();
+      video.pause();
+      enterPhotos();
+      return;
+    }
+    if (!video.src) setSource('examples/motion.mp4?v=3');
+    prepare();
     if(!renderer) {
       renderer=createVideoRenderer($('motion'),video,grade);
       renderer.canvas.onclick=togglePlay;
-      video.src='examples/motion.mp4';
-      video.load();
+    } else if (video.readyState>=2) {
+      scheduleThumbnails();
     }
-    prepare();
   }
   $('photoMode').onclick=()=>switchMode(false);
   $('videoMode').onclick=()=>switchMode(true);
@@ -194,7 +277,16 @@ function setupVideo(grade, params, fit, squareThumb) {
     $('wipe').style.setProperty('--at',$('splitPoint').value+'%');
     draw();
   };
-  $('mix').oninput=mix;
+  // Collapse bursts from high-refresh touch sliders into one upload per frame.
+  let mixRequest;
+  $('mix').oninput=()=>{
+    cancelAnimationFrame(mixRequest);
+    mixRequest=requestAnimationFrame(mix);
+  };
+  $('mix').onchange=()=>{
+    cancelAnimationFrame(mixRequest);
+    mix();
+  };
   format.onchange=()=>{if(view==='before') compare('after'); prepare();};
   function openClip(next) {
     if(exporter.busy) return;
@@ -206,10 +298,11 @@ function setupVideo(grade, params, fit, squareThumb) {
     exporter.reset();
     broken=false;
     file=next;
-    if(!renderer) switchMode(true);
+    frameDirty=true;
+    clearTimeout(thumbRequest);
+    thumbRevision++;
     localURL=URL.createObjectURL(file);
-    video.src=localURL;
-    video.load();
+    setSource(localURL);
     $('clipLoading').textContent='Opening video…';
     $('clipLoading').hidden=false;
     $('clipBadge').hidden=false;
@@ -232,29 +325,32 @@ function setupVideo(grade, params, fit, squareThumb) {
     } else switchMode(false);
   },true);
   video.onloadedmetadata=()=>{
-    const size=fit(video.videoWidth,video.videoHeight,ios?Math.min(1280,renderer.limit):renderer.limit);
+    frameDirty=true;
+    const limit=Math.min(renderer.limit,ios ? 1280 : 1920);
+    const size=fit(video.videoWidth,video.videoHeight,limit);
     renderer.canvas.width=size.w; renderer.canvas.height=size.h;
     $('dimensions').textContent=video.videoWidth+' × '+video.videoHeight;
     timeline.max=video.duration;
     positionPicture();
   };
   function positionPicture(){
-    if(!video.videoWidth) return;
+    if(!active || !video.videoWidth) return;
     const frame=$('picture').parentElement;
     const ratio=video.videoWidth/video.videoHeight;
     const width=Math.min(frame.clientWidth,frame.clientHeight*ratio);
     $('picture').style.width=width+'px';
     $('picture').style.height=width/ratio+'px';
-    draw();
   }
   new ResizeObserver(positionPicture).observe($('picture').parentElement);
   video.onloadeddata=()=>{
-    $('clipLoading').hidden=true;
+    // A paused browser may skip the frame callback if the first frame
+    // was presented during source selection.
+    if(firstFramePending) firstTimeout=setTimeout(firstFrame,32);
     const loaded=file;
     if(loaded) setTimeout(()=>{ if(loaded===file) $('clipBadge').hidden=true; },2500);
-    controls(); draw(); thumbnails();
+    controls();
   };
-  video.oncanplay=()=>{controls();draw();};
+  video.oncanplay=controls;
   video.onerror=()=>{
     if(!video.error) return;
     broken=true;
@@ -262,7 +358,7 @@ function setupVideo(grade, params, fit, squareThumb) {
     $('clipLoading').textContent='Unable to decode this video. Try H.264 MP4.';
     controls();
   };
-  video.onseeked=()=>{draw();scheduleThumbnails();};
+  video.onseeked=()=>{frameDirty=true;draw();scheduleThumbnails();};
   timeline.onpointerdown=()=>{
     dragging=true; resume=!video.paused;video.pause();
   };
@@ -341,5 +437,5 @@ function setupVideo(grade, params, fit, squareThumb) {
     await exporter.run(file,table,name,asset);
     controls();
   };
-  if(location.hash==='#video') switchMode(true);
+  switchMode(location.hash==='#video');
 }

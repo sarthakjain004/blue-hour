@@ -99,7 +99,7 @@ function createMovieExport(grade) {
     let input,renderer,completed=false;
     try {
       const M=await loadCodec();
-      const clip=file || await (await asset('examples/motion.mp4')).blob();
+      const clip=file || await (await asset('examples/motion.mp4?v=3')).blob();
       input=new M.Input({formats:M.ALL_FORMATS,source:new M.BlobSource(clip)});
       const track=await input.getPrimaryVideoTrack();
       if(!track) throw Error('No video track found in this file.');

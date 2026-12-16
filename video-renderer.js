@@ -76,14 +76,16 @@ function createVideoRenderer(canvas, video, grade) {
     return {
       canvas, limit: 1920,
       dispose() { gl.getExtension("WEBGL_lose_context")?.loseContext(); },
-      draw(table, boundary, source = video) {
+      draw(table, boundary, source = video, upload = true) {
         if(table && previous !== table) {
           gl.activeTexture(gl.TEXTURE1);
           gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,0,33,33,33,gl.RGB,gl.FLOAT,table.cube.data);
           previous = table;
         }
-        gl.activeTexture(gl.TEXTURE0);
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
+        if (upload) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
+        }
         gl.viewport(0,0,canvas.width,canvas.height);
         gl.uniform1f(split,table ? boundary : 1);
         gl.drawArrays(gl.TRIANGLES,0,3);
