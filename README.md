@@ -1,6 +1,6 @@
 # Blue hour
 
-A one-page photo filter with thirteen looks: Blue hour (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. All looks are original; none are copies of commercial presets or LUTs.
+A one-page photo filter with fifteen looks: OG (original Blue hour), Cypress, Last Light, Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. All looks are original; none are copies of commercial presets or LUTs.
 
 ## Your own LUTs
 

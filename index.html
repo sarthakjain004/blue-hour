@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blue hour filter</title>
-<meta name="claude:search" content="A photo filter tool with thirteen looks, including Blue hour (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. It opens with five example photos to try the looks on, and can load your own .cube LUT files, which stay on your device. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
+<meta name="claude:search" content="A photo filter tool with fifteen looks, including Cypress, Last Light and OG (dark, cool, desaturated), Old money, Riviera, Espresso, Noir, Highland, Coast, Salt, Dune, Cinema, Print, Pastel and Tungsten. It opens with five example photos to try the looks on, and can load your own .cube LUT files, which stay on your device. Add one or many photos, pick a look, remove photos you do not want, adjust exposure, tint, color, fade and grain with sliders, compare with the original, and save the edited JPEGs at full resolution with their date and camera details kept. A moody dusk preset or film-style color grade that runs in the browser.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Blue hour">
@@ -114,7 +114,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
   <header class="top">
     <div>
       <h1>Blue hour</h1>
-      <p>Thirteen looks, or load your own .cube LUTs. Add photos, pick a look, and save them all at full resolution.</p>
+      <p>Fifteen looks, or load your own .cube LUTs. Add photos, pick a look, and save them all at full resolution.</p>
     </div>
     <div>
       <input class="vh" id="file" type="file" accept="image/*" multiple>
@@ -185,6 +185,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
   </div>
 </div>
 
+<script src="studio-luts.js"></script>
 <script>
 (function () {
 'use strict';
@@ -203,7 +204,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
 //   density       vivid colors darken, the way dyes on film do
 //   shadow, high  color added to the darkest and brightest tones
 var LOOKS = [
-  { id: 'bluehour', name: 'Blue hour', target: 0.145, gamma: 2.6, gMin: 1, kMin: 0.5, contrast: 0, white: 1,
+  { id: 'bluehour', name: 'OG', tag: 'og', target: 0.145, gamma: 2.6, gMin: 1, kMin: 0.5, contrast: 0, white: 1,
     wb: [0.83, 1, 1.10], luma: [0.2126, 0.7152, 0.0722], vmix: 0.35,
     sat: 0.6, warmSat: -0.42, coolSat: 0, greenSat: 0, teal: 0.8, aqua: 0, density: 0,
     shadow: [0, 0.004, 0.011], high: [0, 0, 0], lift: 0.035, liftTone: [0.45, 0.7, 1], grain: 0.05 },
@@ -719,6 +720,18 @@ var S = loadSettings();
 var photos = [];          // { name, file, tone, thumbSrc, thumbCtx, button }
 var cur = -1, curSrc = null, work = null, isExample = true;
 var showOriginal = false, raf = 0, busy = false, loadToken = 0;
+// Keep the original selection ID so returning users retain their settings.
+function studioLook(name, id) {
+  var bytes = atob(window.studioTables[name]);
+  var data = new Float32Array(33 * 33 * 33 * 3);
+  for (var i = 0; i < data.length; i++) {
+    data[i] = (bytes.charCodeAt(2*i) + 256*bytes.charCodeAt(2*i+1)) / 65535;
+  }
+  return { id: id, name: name, cube: {size: 33, min: [0,0,0], max: [1,1,1], data: data} };
+}
+if (window.studioTables) {
+  LOOKS.splice(1, 0, studioLook('Cypress', 'cypress'), studioLook('Last Light', 'last-light'));
+}
 var keepMeta = true, look = LOOKS[0];
 try {
   keepMeta = localStorage.getItem(META_KEY) !== '0';
@@ -828,7 +841,7 @@ function chooseLook(L) {
 }
 function markLook() {
   lookTiles.forEach(function (t) { t.button.setAttribute('aria-pressed', String(t.look === look)); });
-  $('lutRemove').hidden = !look.cube;
+  $('lutRemove').hidden = !userLooks.includes(look);
   $('tintLabel').textContent = look.cube ? 'Strength' : 'Tint';
 }
 
@@ -915,7 +928,7 @@ $('lutFile').addEventListener('change', async function () {
 });
 $('lutRemove').addEventListener('click', function () {
   var L = look;
-  if (!L.cube) return;
+  if (!userLooks.includes(L)) return;
   for (var i = 0; i < lookTiles.length; i++) if (lookTiles[i].look === L) { lookTiles[i].button.remove(); lookTiles.splice(i, 1); break; }
   userLooks.splice(userLooks.indexOf(L), 1);
   lutStore('readwrite', function (st) { return st.delete(L.id); });
@@ -1361,7 +1374,7 @@ syncControls();
 markLook();
 // on a phone the looks scroll sideways: start with the chosen one in view
 lookTiles.forEach(function (t) {
-  if (t.look !== look) return;
+  if (t.look !== look || LOOKS.slice(0, 3).includes(look)) return;
   var box = $('looks'), br = box.getBoundingClientRect(), tr = t.button.getBoundingClientRect();
   box.scrollLeft = Math.max(0, tr.left - br.left - (br.width - tr.width) / 2);
 });
